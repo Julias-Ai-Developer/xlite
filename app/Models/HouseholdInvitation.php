@@ -1,0 +1,26 @@
+<?php
+
+namespace App\Models;
+
+use Illuminate\Database\Eloquent\Attributes\Fillable;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+
+#[Fillable(['household_id', 'created_by', 'token_hash', 'expires_at'])]
+class HouseholdInvitation extends Model
+{
+    protected function casts(): array
+    {
+        return ['expires_at' => 'datetime', 'used_at' => 'datetime', 'revoked_at' => 'datetime'];
+    }
+
+    public function household(): BelongsTo
+    {
+        return $this->belongsTo(Household::class);
+    }
+
+    public function isValid(): bool
+    {
+        return ! $this->used_at && ! $this->revoked_at && $this->expires_at->isFuture();
+    }
+}

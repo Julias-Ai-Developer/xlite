@@ -1,0 +1,28 @@
+<?php
+
+namespace App\Http\Controllers;
+
+use App\Models\Household;
+use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
+
+class HouseholdOwnershipController extends Controller
+{
+    public function transfer(Request $request, Household $household): RedirectResponse
+    {
+        $data = $request->validate(['user_id' => ['required', 'integer']]);
+        DB::transaction(function () use ($request, $household, $data) {
+            $household = Household::whereKey($household->id)->lockForUpdate()->firstOrFail();
+            abort_unless($household->users()->whereKey($request->user()->id)->wherePivot('role', 'owner')->exists(), 403);
+            if ((int) $data['user_id'] === $request->user()->id || ! $household->users()->whereKey($data['user_id'])->wherePivot('role', 'member')->exists()) {
+                throw ValidationException::withMessages(['user_id' => 'Choose an existing member of this household.']);
+            }
+            $household->users()->updateExistingPivot($request->user()->id, ['role' => 'member']);
+            $household->users()->updateExistingPivot($data['user_id'], ['role' => 'owner']);
+        });
+
+        return to_route('household.settings');
+    }
+}
