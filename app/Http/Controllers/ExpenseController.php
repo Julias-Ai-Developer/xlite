@@ -7,11 +7,12 @@ use App\Models\ExpenseItem;
 use App\Models\Household;
 use App\Support\CurrentHousehold;
 use App\Support\MoneyAmount;
-use Brick\Money\Currency;
 use Brick\Math\BigInteger;
-use Illuminate\Pagination\LengthAwarePaginator;
+use Brick\Money\Currency;
+use Carbon\Carbon;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 use Inertia\Inertia;
@@ -39,7 +40,7 @@ class ExpenseController extends Controller
             });
         }
         if ($filters['period'] === 'month') {
-            $month = \Carbon\Carbon::createFromFormat('!Y-m', $filters['month']);
+            $month = Carbon::createFromFormat('!Y-m', $filters['month']);
             $query->whereDate('expense_date', '>=', $month->copy()->startOfMonth()->toDateString())->whereDate('expense_date', '<=', $month->copy()->endOfMonth()->toDateString());
         } elseif (in_array($filters['period'], ['today', 'yesterday'], true)) {
             $query->whereDate('expense_date', $filters['period'] === 'today' ? today() : today()->subDay());
@@ -90,7 +91,7 @@ class ExpenseController extends Controller
             $household = Household::whereKey($household->id)->lockForUpdate()->firstOrFail();
             $data = $this->validateExpense($request, $household);
             $item = ExpenseItem::where('household_id', $household->id)->whereKey($data['expense_item_id'])->lockForUpdate()->firstOrFail();
-            Expense::create([...$data, 'description' => $item->name, 'household_id' => $household->id, 'created_by' => $request->user()->id, 'currency' => $household->currency]);
+            Expense::create([...$data, 'description' => $item->name, 'household_id' => $household->id, 'created_by' => $request->user()->id, 'payer_id' => $request->user()->id, 'currency' => $household->currency]);
 
         });
 
@@ -158,7 +159,6 @@ class ExpenseController extends Controller
     private function validateExpense(Request $request, Household $household): array
     {
         $data = $request->validate([
-            'payer_id' => ['nullable', 'integer', Rule::exists('household_user', 'user_id')->where('household_id', $household->id)],
             'amount' => ['required', 'string', function (string $attribute, mixed $value, \Closure $fail) use ($household) {
                 if (! is_string($value) || MoneyAmount::toMinor($value, $household->currency) === null) {
                     $digits = Currency::of($household->currency)->getDefaultFractionDigits();

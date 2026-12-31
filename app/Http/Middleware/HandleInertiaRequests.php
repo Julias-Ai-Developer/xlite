@@ -3,6 +3,8 @@
 namespace App\Http\Middleware;
 
 use App\Support\CurrencyCatalog;
+use App\Support\CurrentHousehold;
+use App\Support\HouseholdPermissions;
 use Illuminate\Http\Request;
 use Inertia\Middleware;
 
@@ -43,6 +45,7 @@ class HandleInertiaRequests extends Middleware
                 'user' => $request->user(),
             ],
             'currencies' => fn () => CurrencyCatalog::all(),
+            'householdPermissions' => fn () => $request->user() ? HouseholdPermissions::forMember(CurrentHousehold::get($request), $request->user()) : [],
             'hasHousehold' => fn () => $request->user()?->households()->exists() ?? false,
             'sidebarOpen' => ! $request->hasCookie('sidebar_state') || $request->cookie('sidebar_state') === 'true',
         ];

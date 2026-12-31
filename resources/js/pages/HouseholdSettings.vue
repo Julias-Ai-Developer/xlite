@@ -1,5 +1,14 @@
 <script setup lang="ts">
 import { Head, useForm, router } from '@inertiajs/vue3';
+import { ref } from 'vue';
+import { Button } from '@/components/ui/button';
+import {
+    Dialog,
+    DialogContent,
+    DialogDescription,
+    DialogHeader,
+    DialogTitle,
+} from '@/components/ui/dialog';
 import InputError from '@/components/InputError.vue';
 import { House } from '@lucide/vue';
 
@@ -18,9 +27,32 @@ const props = defineProps<{
     members: Member[];
     invitations: Invitation[];
     invitationLink: string | null;
+    permissionOptions: Record<string, string>;
+    memberPermissions: Record<string, string[]>;
 }>();
 const form = useForm({ name: '' });
 const inviteForm = useForm({});
+const permissionMember = ref<Member | null>(null);
+const permissionForm = useForm<{ permissions: string[] }>({ permissions: [] });
+function editPermissions(member: Member) {
+    permissionMember.value = member;
+    permissionForm.permissions = [
+        ...(props.memberPermissions[String(member.id)] ?? []),
+    ];
+    permissionForm.clearErrors();
+}
+function savePermissions() {
+    if (!props.currentHousehold || !permissionMember.value) return;
+    permissionForm.put(
+        `/households/${props.currentHousehold.id}/members/${permissionMember.value.id}/permissions`,
+        {
+            preserveScroll: true,
+            onSuccess: () => {
+                permissionMember.value = null;
+            },
+        },
+    );
+}
 const transferForm = useForm({ user_id: '', confirmed: false });
 function generateInvitation() {
     if (props.currentHousehold)
@@ -163,10 +195,24 @@ defineOptions({
                     :key="member.id"
                     class="flex items-center justify-between gap-4 px-4 py-3 text-sm"
                 >
-                    <span>{{ member.name }}</span
-                    ><span class="text-muted-foreground">{{
-                        member.pivot.role === 'owner' ? 'Owner' : 'Member'
-                    }}</span>
+                    <div>
+                        <span class="font-medium">{{ member.name }}</span
+                        ><span class="ml-2 text-muted-foreground">{{
+                            member.pivot.role === 'owner' ? 'Owner' : 'Member'
+                        }}</span>
+                    </div>
+                    <Button
+                        v-if="
+                            currentHousehold.pivot.role === 'owner' &&
+                            member.pivot.role === 'member'
+                        "
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        :aria-label="`Manage permissions for ${member.name}`"
+                        @click="editPermissions(member)"
+                        >Permissions</Button
+                    >
                 </li>
             </ul>
             <div
@@ -288,5 +334,53 @@ defineOptions({
                 </form>
             </div>
         </section>
+        <Dialog
+            :open="permissionMember !== null"
+            @update:open="
+                (open) => {
+                    if (!open) permissionMember = null;
+                }
+            "
+        >
+            <DialogContent
+                ><DialogHeader
+                    ><DialogTitle>Member permissions</DialogTitle
+                    ><DialogDescription
+                        >Choose what {{ permissionMember?.name }} can do in this
+                        household. Members can always view household
+                        spending.</DialogDescription
+                    ></DialogHeader
+                >
+                <form class="space-y-5" @submit.prevent="savePermissions">
+                    <fieldset class="space-y-3">
+                        <legend class="sr-only">Allowed actions</legend>
+                        <label
+                            v-for="(label, key) in permissionOptions"
+                            :key="key"
+                            class="flex items-center gap-3 text-sm"
+                            ><input
+                                v-model="permissionForm.permissions"
+                                type="checkbox"
+                                :value="key"
+                                class="size-4 accent-emerald-700"
+                            />{{ label }}</label
+                        >
+                    </fieldset>
+                    <InputError :message="permissionForm.errors.permissions" />
+                    <div class="flex justify-end gap-3">
+                        <Button
+                            type="button"
+                            variant="outline"
+                            @click="permissionMember = null"
+                            >Cancel</Button
+                        ><Button
+                            type="submit"
+                            :disabled="permissionForm.processing"
+                            >Save permissions</Button
+                        >
+                    </div>
+                </form>
+            </DialogContent>
+        </Dialog>
     </main>
 </template>

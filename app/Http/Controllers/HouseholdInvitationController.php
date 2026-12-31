@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\Household;
 use App\Models\HouseholdInvitation;
+use App\Support\HouseholdPermissions;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -76,7 +77,7 @@ class HouseholdInvitationController extends Controller
             if ($household->users()->whereKey($request->user()->id)->exists()) {
                 return false;
             }
-            $household->users()->attach($request->user()->id, ['role' => 'member']);
+            $household->users()->attach($request->user()->id, ['role' => 'member', 'permissions' => json_encode(HouseholdPermissions::defaults())]);
             $invitation->forceFill(['used_at' => now()])->save();
             $request->session()->put('household_id', $household->id);
 

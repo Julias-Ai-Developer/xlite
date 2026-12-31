@@ -104,6 +104,9 @@ defineOptions({
                 </p>
             </div>
             <Link
+                v-if="
+                    page.props.householdPermissions.includes('expense_create')
+                "
                 href="/expenses"
                 class="inline-flex items-center gap-2 rounded-lg bg-emerald-700 px-4 py-2.5 text-sm font-semibold text-white hover:bg-emerald-800"
                 >Add an expense <ArrowUpRight class="size-4" aria-hidden="true"

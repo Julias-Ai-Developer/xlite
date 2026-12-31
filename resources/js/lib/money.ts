@@ -43,6 +43,13 @@ export function parseAmountInput(
     return /^[\d,]*(?:\.[\d]*)?$/.test(value) ? value.replace(/,/g, '') : value;
 }
 
+/** Accept only numeric input and the decimal separator supported by the currency. */
+export function isAmountInput(value: string, digits: number): boolean {
+    return digits === 0
+        ? /^[\d,]*$/.test(value)
+        : /^[\d,]*(?:\.\d*)?$/.test(value);
+}
+
 export function formatAmountInput(
     value: string,
     currency: string,

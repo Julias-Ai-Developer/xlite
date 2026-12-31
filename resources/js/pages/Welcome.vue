@@ -11,11 +11,13 @@ import {
 } from '@lucide/vue';
 import { dashboard, login, register } from '@/routes';
 import XliteLogo from '@/components/XliteLogo.vue';
+import NetworkStatus from '@/components/NetworkStatus.vue';
 
 const year = new Date().getFullYear();
 </script>
 
 <template>
+    <NetworkStatus />
     <Head title="Xlite — Household spending, made simple">
         <meta
             name="description"

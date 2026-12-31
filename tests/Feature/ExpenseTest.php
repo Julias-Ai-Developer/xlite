@@ -65,7 +65,7 @@ test('household members can create and edit expenses and the list reports totals
 test('expenses reject invalid money and cross household references and access', function () {
     [$home, $other, $owner, $member, $outsider, $category, $otherCategory] = expenseSetup();
     $this->actingAs($member)->withSession(['household_id' => $home->id])->post(route('expenses.store'), [...expenseInput($category, $owner), 'amount' => '2.50'])->assertSessionHasErrors('amount');
-    $this->post(route('expenses.store'), expenseInput($otherCategory, $outsider))->assertSessionHasErrors('payer_id');
+    $this->post(route('expenses.store'), expenseInput($otherCategory, $outsider))->assertSessionHasErrors('expense_item_id');
     $foreign = Expense::create([...expenseInput($otherCategory, $outsider), 'household_id' => $other->id, 'created_by' => $outsider->id, 'currency' => 'UGX']);
     $this->put(route('expenses.update', $foreign), expenseInput($category, $member))->assertNotFound();
     $this->delete(route('expenses.destroy', $foreign))->assertNotFound();
@@ -259,7 +259,6 @@ test('creating an expense item from the expense form returns to the filtered vie
     expect(ExpenseItem::where('household_id', $home->id)->count())->toBe(1);
 });
 
-
 test('changing the item on one expense leaves other expenses unchanged', function () {
     [$home, $other, $owner, $member, $outsider, $category] = expenseSetup();
     $original = expenseInput($category, $owner);
@@ -271,4 +270,15 @@ test('changing the item on one expense leaves other expenses unchanged', functio
         ->put(route('expenses.update', $first), [...$original, 'expense_item_id' => $alternate->id])->assertRedirect();
     $this->assertDatabaseHas('expenses', ['id' => $first->id, 'expense_item_id' => $alternate->id, 'description' => 'Water']);
     $this->assertDatabaseHas('expenses', ['id' => $second->id, 'expense_item_id' => $original['expense_item_id'], 'description' => 'Lunch']);
+});
+
+test('the signed-in household member is recorded as payer and editing preserves the original payer', function () {
+    [$home, $other, $owner, $member, $outsider, $category] = expenseSetup();
+    $input = expenseInput($category, $owner);
+    $this->actingAs($member)->withSession(['household_id' => $home->id])
+        ->post(route('expenses.store'), [...$input, 'payer_id' => $outsider->id])->assertRedirect();
+    $expense = Expense::where('household_id', $home->id)->firstOrFail();
+    expect($expense->payer_id)->toBe($member->id)->and($expense->created_by)->toBe($member->id);
+    $this->actingAs($owner)->put(route('expenses.update', $expense), [...$input, 'payer_id' => $owner->id])->assertRedirect();
+    expect($expense->fresh()->payer_id)->toBe($member->id);
 });

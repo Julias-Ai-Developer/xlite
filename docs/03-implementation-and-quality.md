@@ -47,3 +47,7 @@ A feature is done when its acceptance criteria pass, server-side authorization a
 ### System administrator
 
 Run `php artisan xlite:create-system-admin` in an interactive terminal to create a new system administrator. The command prompts for name, a unique email, password and password confirmation; password input is hidden and the password is stored as a hash. It does not promote or overwrite an existing account. System administrator status is separate from household ownership. Do not pass passwords as command-line arguments or store them in documentation.
+
+### PWA verification
+
+Serve XLite over HTTPS (or localhost) and check that the manifest, 192px and 512px icons, and service worker load successfully. On Android, use the browser's install option; on iPhone, use Share → Add to Home Screen. After the service worker has installed, disconnect and reload to verify the offline page. Reconnect to use the app. Never submit offline changes in this version, and verify that sign-out or switching accounts cannot expose cached household data. Browser installability and the installation UI vary by platform.

@@ -31,9 +31,10 @@ class User extends Authenticatable
     /** @use HasFactory<UserFactory> */
     use HasFactory, Notifiable;
 
+    /** @return BelongsToMany<Household, $this, HouseholdMembership> */
     public function households(): BelongsToMany
     {
-        return $this->belongsToMany(Household::class)->withPivot('role')->withTimestamps();
+        return $this->belongsToMany(Household::class)->using(HouseholdMembership::class)->withPivot('role', 'permissions')->withTimestamps();
     }
 
     /**

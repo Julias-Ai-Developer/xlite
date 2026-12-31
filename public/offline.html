@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="en">
+    <head>
+        <meta charset="utf-8" />
+        <meta name="viewport" content="width=device-width, initial-scale=1" />
+        <meta name="theme-color" content="#205d45" />
+        <title>You're offline - XLite</title>
+        <style>
+            * {
+                box-sizing: border-box;
+            }
+            body {
+                margin: 0;
+                min-height: 100vh;
+                display: grid;
+                place-items: center;
+                padding: 24px;
+                background: #f3f6ed;
+                color: #193d31;
+                font-family: system-ui, sans-serif;
+            }
+            main {
+                width: min(100%, 440px);
+                padding: 36px;
+                border: 1px solid #d6e5d6;
+                border-radius: 20px;
+                background: white;
+                text-align: center;
+                box-shadow: 0 12px 36px #355d4012;
+            }
+            img {
+                width: 64px;
+                height: 64px;
+            }
+            h1 {
+                margin: 20px 0 10px;
+                font-size: 1.6rem;
+            }
+            p {
+                color: #61796c;
+                line-height: 1.6;
+            }
+            a {
+                display: inline-block;
+                margin-top: 10px;
+                border-radius: 999px;
+                background: #205d45;
+                color: white;
+                padding: 12px 22px;
+                font-weight: 600;
+                text-decoration: none;
+            }
+            a:focus-visible {
+                outline: 3px solid #81a66f;
+                outline-offset: 3px;
+            }
+        </style>
+    </head>
+    <body>
+        <main>
+            <img src="/icons/icon-192.png" alt="" />
+            <h1>You're offline</h1>
+            <p>
+                Connect to the internet to use XLite and record expenses. Your
+                existing household data remains on the server.
+            </p>
+            <a href="/">Try again</a>
+        </main>
+    </body>
+</html>

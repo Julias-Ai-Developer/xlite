@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import AuthLayout from '@/layouts/auth/AuthSimpleLayout.vue';
+import NetworkStatus from '@/components/NetworkStatus.vue';
 
 const {
     title = '',
@@ -13,6 +14,7 @@ const {
 </script>
 
 <template>
+    <NetworkStatus />
     <AuthLayout :title="title" :description="description" :branded="branded">
         <slot />
     </AuthLayout>

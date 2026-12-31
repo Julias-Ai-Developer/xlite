@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Head, Link, useForm } from '@inertiajs/vue3';
+import { Head, Link, useForm, usePage } from '@inertiajs/vue3';
 import { Pencil, Plus, Tags, Trash2 } from '@lucide/vue';
 import { ref } from 'vue';
 import { Button } from '@/components/ui/button';
@@ -14,6 +14,7 @@ import {
 
 type Item = { id: number; name: string };
 defineProps<{ household: { name: string } | null; items: Item[] }>();
+const page = usePage();
 const form = useForm({ name: '' });
 const isOpen = ref(false);
 const editing = ref<number | null>(null);
@@ -69,7 +70,10 @@ function remove() {
                     Manage items you use when recording expenses.
                 </p>
             </div>
-            <Button :disabled="!household" @click="add"
+            <Button
+                v-if="page.props.householdPermissions.includes('item_create')"
+                :disabled="!household"
+                @click="add"
                 ><Plus aria-hidden="true" /> Add item</Button
             >
         </header>
@@ -119,6 +123,11 @@ function remove() {
                             variant="outline"
                             size="icon-sm"
                             :aria-label="`Rename ${item.name}`"
+                            v-if="
+                                page.props.householdPermissions.includes(
+                                    'item_edit',
+                                )
+                            "
                             title="Rename item"
                             @click="edit(item)"
                             ><Pencil aria-hidden="true" /></Button
@@ -128,6 +137,11 @@ function remove() {
                             size="icon-sm"
                             class="text-destructive hover:text-destructive"
                             :aria-label="`Delete ${item.name}`"
+                            v-if="
+                                page.props.householdPermissions.includes(
+                                    'item_delete',
+                                )
+                            "
                             title="Delete item"
                             @click="target = item"
                             ><Trash2 aria-hidden="true"

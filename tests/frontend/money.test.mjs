@@ -56,3 +56,13 @@ void test('uses exact precision and symbols for additional currencies', () => {
     assert.equal(parseAmountInput('1,234.567', 'KWD', 3), '1234.567');
     assert.equal(formatAmountInput('1234.567', 'KWD', 3), '1,234.567');
 });
+
+void test('amount entry accepts only digits and supported decimal separators', async () => {
+    const { isAmountInput } = await import('../../resources/js/lib/money.ts');
+    assert.equal(isAmountInput('12,345', 0), true);
+    assert.equal(isAmountInput('12345abc', 0), false);
+    assert.equal(isAmountInput('1.5', 0), false);
+    assert.equal(isAmountInput('1,234.56', 2), true);
+    assert.equal(isAmountInput('abc', 2), false);
+    assert.equal(isAmountInput('1.2.3', 2), false);
+});

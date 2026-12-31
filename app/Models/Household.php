@@ -9,8 +9,9 @@ use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 #[Fillable(['name', 'currency', 'created_by'])]
 class Household extends Model
 {
+    /** @return BelongsToMany<User, $this, HouseholdMembership> */
     public function users(): BelongsToMany
     {
-        return $this->belongsToMany(User::class)->withPivot('role')->withTimestamps();
+        return $this->belongsToMany(User::class)->using(HouseholdMembership::class)->withPivot('role', 'permissions')->withTimestamps();
     }
 }

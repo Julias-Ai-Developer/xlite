@@ -13,17 +13,17 @@ Build on the existing Laravel Vue starter kit. Adapt its pages, layouts, navigat
 ## Proposed scope
 
 - Account sign-in and a shared family household. Users can belong to multiple households and switch between them.
-- Record an expense: item name, amount, currency, date, optional notes and payer.
+- Record an expense: item name, amount, currency, date, optional notes and the signed-in payer.
 - Dashboard with spending totals and item breakdown for a chosen period; searchable, filterable expense history.
-- Manage household members; only the household owner administers membership and generates invitation links for family members. All members can see, add, edit, trash and restore household expenses.
-- Trash for deleted expenses. Items remain there indefinitely until the household owner explicitly and permanently deletes them. Trash is excluded from normal lists and totals. All household members can restore expenses.
+- Manage household members; only the household owner administers membership and generates invitation links for family members. Members can view household spending; the owner can configure which expense and item actions each member can perform.
+- Trash for deleted expenses. Items remain there indefinitely until the household owner explicitly and permanently deletes them. Trash is excluded from normal lists and totals. Members can restore expenses when the owner grants that permission.
 
 The scope beyond the agreed access and trash rules is proposed. Budgets, recurring expenses, income, attachments, bank connections, exports, notifications and native apps are deferred until priorities are agreed.
 
 ## Core journeys
 
 1. **First use:** after registration, go to household settings. Until the user creates or joins a household, spending pages and actions are unavailable and navigation directs them to setup. Invitation links remain available through authentication, and account settings and sign-out remain accessible. New households currently use UGX.
-2. **Record:** open Add expense, enter an item name, amount and date, optionally add notes and payer, then save. Select a managed expense item from a searchable, household-scoped list that shows all items when opened, including while editing. Create an item in a modal without leaving the expense form, or manage item names on the Expense items page. Selecting an item does not copy a previous amount, date, payer or notes; each save creates a separate expense. Validate inline; retain input on error.
+2. **Record:** open Add expense, select an item, enter an amount and date, optionally add notes, then save. The signed-in user is recorded as the payer; edits preserve the original payer. Select a managed expense item from a searchable, household-scoped list that shows all items when opened, including while editing. Create an item in a modal without leaving the expense form, or manage item names on the Expense items page. Selecting an item does not copy a previous amount, date, payer or notes; each save creates a separate expense. Validate inline; retain input on error.
 3. **Review:** choose a period, inspect totals and item breakdown, then filter the expense list. Show the active filters and a clear reset action.
 4. **Move to trash:** request deletion, confirm that the record can be restored, and show a success message with a link to Trash.
 5. **Restore or permanently delete:** inspect Trash, select an item and restore it, or confirm irreversible permanent deletion. If dependencies prevent restoration, explain the conflict and offer a resolution.
@@ -36,7 +36,7 @@ Dashboard · Expenses · Expense items · Trash · Household settings · Account
 
 ## UX rules
 
-- Show the household currency and comma-grouped amounts consistently. UGX uses whole shillings (for example, `UGX 25,000`); USD uses two decimal places (for example, `$25.50`). Format amounts while typing, retain invalid input for an inline error, and never silently round decimals or remove a negative sign.
+- Show the household currency and comma-grouped amounts consistently. UGX uses whole shillings (for example, `UGX 25,000`); USD uses two decimal places (for example, `$25.50`). Format amounts while typing, reject letters and unsupported characters, and never silently round amounts.
 - Label destructive actions clearly; permanent deletion requires an explicit confirmation and is restricted to the owner.
 - Use semantic controls, keyboard navigation, visible focus, accessible labels and sufficient contrast. Do not rely on color alone.
 - Keep forms short and support small screens, long item names, large totals and empty datasets.
@@ -53,7 +53,7 @@ Additional roles, language, timezone, and first-release features beyond the agre
 
 ## Agreed roles and access
 
-Roles apply to household membership. The owner can view, add, edit, trash and restore expenses, manage members and invitations, and permanently delete expenses. Members can view, add, edit, trash and restore every household expense. Members cannot manage membership or permanently delete expenses. Additional roles are undecided.
+Roles apply to household membership. The owner can view, add, edit, trash and restore expenses, manage members and invitations, and permanently delete expenses. Members can view household spending. Existing and new members initially retain the existing actions; the owner can adjust each member’s permissions to add, edit, trash or restore expenses and to add, rename or delete unused items. Members cannot manage membership or permanently delete expenses. Additional roles are undecided.
 
 Invitation links are generated by the owner and shared with family members. A recipient signs in or registers and accepts the invitation. An accepted invitation grants the Member role.
 
@@ -63,7 +63,7 @@ Invitation links are generated by the owner and shared with family members. A re
 - **Expense items:** add, rename and delete household-scoped items; renaming updates linked expenses, and items in use, including in Trash, cannot be deleted.
 - **Expenses:** group entries by item and show the total for the selected period; use View to open a modal with individual entries and their edit and trash actions. Default to the current month, with all months, a chosen month, today, yesterday and custom dates available. Apply search and date changes automatically; Reset returns to the current month and clears the search.
 - **Trash:** list trashed expenses with restore for members; show permanent delete only to the owner, with a separate confirmation.
-- **Household settings:** owner controls for members and invitation links; other members can view the household context.
+- **Household settings:** owner controls for members, their permissions and invitation links; other members can view the household context.
 - **Invitation:** identify the household before acceptance, preserve the invitation through authentication, and explain invalid links.
 
 All proposed screen details are subject to the open product decisions above.

@@ -131,6 +131,11 @@ function money(amount: string) {
                             variant="outline"
                             size="icon-sm"
                             :aria-label="`Restore ${item.item_name}`"
+                            v-if="
+                                page.props.householdPermissions.includes(
+                                    'expense_restore',
+                                )
+                            "
                             title="Restore expense"
                             @click="restore(item.id)"
                         >

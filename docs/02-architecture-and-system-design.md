@@ -19,7 +19,7 @@ Keep the existing directory structure, routing, layouts, shared UI components, a
 - **expense_items:** household-scoped reusable names, unique case-insensitively within a household. Renaming updates linked active and trashed expenses; items referenced by expenses cannot be deleted.
 - **expenses:** household_id, expense_item_id, item name (`description`), payer user ID, amount in exact integer minor units, currency, expense date, notes, creator, timestamps and deleted_at.
 
-Use foreign keys and indexes for household/date and household/deleted_at. Store monetary values as decimals, never floating point. Decide behavior for removed members; preserve historical expense attribution. All queries and mutations must be scoped to the current household, with server-side policies on every operation. All household members can see, add, edit, trash and restore expenses. Only the owner can manage members or permanently delete expenses.
+Use foreign keys and indexes for household/date and household/deleted_at. Store monetary values as decimals, never floating point. Decide behavior for removed members; preserve historical expense attribution. All queries and mutations must be scoped to the current household, with server-side policies on every operation. All household members can see household spending; an owner can adjust each member’s spending and item actions. Only the owner can manage members or permanently delete expenses.
 
 ## Trash lifecycle
 
@@ -39,7 +39,7 @@ Prefer Laravel's built-in patterns and the kit's conventions. Use database migra
 
 ## Role-based access control
 
-Assign an owner or member role to each household membership and enforce permissions through Laravel policies on every server-side operation. Both roles can view, create, edit, trash and restore any expense within their household. Only the owner can manage members and create invitations or force-delete expenses. Never rely on hidden UI controls as authorization. There is one owner, who transfers ownership to an existing member before leaving. Additional roles remain undecided. A proposed invitation acceptance flow signs in or registers the recipient, validates the invitation and creates a Member membership transactionally.
+Assign an owner or member role to each household membership and enforce permissions through Laravel policies on every server-side operation. Both roles can view household spending. Members start with permission to create, edit, trash and restore expenses and manage expense items, and the owner can adjust these per member. Only the owner can manage members and create invitations or force-delete expenses. Never rely on hidden UI controls as authorization. There is one owner, who transfers ownership to an existing member before leaving. Additional roles remain undecided. A proposed invitation acceptance flow signs in or registers the recipient, validates the invitation and creates a Member membership transactionally.
 
 ## Implementation constraints and decisions
 
@@ -56,3 +56,9 @@ Categories are no longer part of expense entry or navigation. Preserve the categ
 ## Expense item migration and test isolation
 
 Existing active and trashed expenses are linked to household-scoped items using their names; legacy category fallback names are retained. Category data remains available for historical fallback. The migration cannot be automatically rolled back because doing so would discard managed items. Tests must use the in-memory SQLite database; `phpunit.xml` forces the test connection and `Tests\TestCase` refuses to boot against any other database.
+
+- Record the authenticated creator as payer for new expenses, ignoring any client-supplied payer. Editing preserves the original payer and historical entries are not rewritten.
+
+### Online-first PWA
+
+XLite includes a web app manifest, install icons, a service worker and a static offline page. The service worker fetches navigations from the network and serves the offline page only on network failure. Its cache contains only the public offline page and its icon: authenticated HTML, Inertia responses, household data, expense records and requests that change data must never be cached or queued by this version. Offline expense entry and synchronization are not supported; they require a separate design for per-account data isolation, retries, idempotency, conflict handling and logout cleanup.

@@ -11,6 +11,7 @@ import {
     formatAmountInput,
     minorToInput,
     parseAmountInput,
+    isAmountInput,
 } from '@/lib/money';
 import {
     Dialog,
@@ -35,7 +36,6 @@ type Expense = {
 const page = usePage();
 const props = defineProps<{
     household: { id: number; name: string; currency: string } | null;
-    members: Member[];
     items: { id: number; name: string }[];
     expenses: {
         data: {
@@ -58,7 +58,6 @@ const props = defineProps<{
 const today = new Date();
 const localDate = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
 const expense = useForm({
-    payer_id: '',
     amount: '',
     expense_date: localDate,
     expense_item_id: '',
@@ -101,6 +100,7 @@ function saveItem() {
     });
 }
 const editing = ref<number | null>(null);
+const originalPayerName = ref('');
 const heading = computed(() =>
     editing.value ? 'Edit expense' : 'Add an expense',
 );
@@ -116,7 +116,7 @@ function newExpense() {
 }
 function edit(item: Expense) {
     editing.value = item.id;
-    expense.payer_id = item.payer_id ? String(item.payer_id) : '';
+    originalPayerName.value = item.payer?.name ?? 'Not specified';
     expense.amount = minorToInput(
         item.amount,
         props.household?.currency ?? 'UGX',
@@ -135,6 +135,16 @@ function updateAmount(event: Event) {
     const typed = input.value;
     const cursor = input.selectionStart ?? typed.length;
     const currency = props.household?.currency ?? 'UGX';
+    if (!isAmountInput(typed, precision.value)) {
+        input.value = formatAmountInput(
+            expense.amount,
+            currency,
+            precision.value,
+        );
+        const position = Math.min(Math.max(0, cursor - 1), input.value.length);
+        input.setSelectionRange(position, position);
+        return;
+    }
     const raw = parseAmountInput(typed, currency, precision.value);
     expense.amount = raw;
     const formatted = formatAmountInput(raw, currency, precision.value);
@@ -258,6 +268,9 @@ function money(amount: string) {
             </div>
             <button
                 type="button"
+                v-if="
+                    page.props.householdPermissions.includes('expense_create')
+                "
                 :disabled="!household"
                 class="inline-flex items-center gap-2 rounded-lg bg-emerald-700 px-4 py-2.5 text-sm font-semibold text-white hover:bg-emerald-800 disabled:opacity-50"
                 @click="newExpense"
@@ -572,6 +585,11 @@ function money(amount: string) {
                                                 variant="outline"
                                                 size="icon-sm"
                                                 :aria-label="`Edit ${selectedGroup.item_name} expense from ${item.expense_date}`"
+                                                v-if="
+                                                    page.props.householdPermissions.includes(
+                                                        'expense_edit',
+                                                    )
+                                                "
                                                 title="Edit expense"
                                                 @click="editFromDetails(item)"
                                                 ><Pencil aria-hidden="true"
@@ -582,6 +600,11 @@ function money(amount: string) {
                                                 size="icon-sm"
                                                 class="text-destructive hover:text-destructive"
                                                 :aria-label="`Move ${selectedGroup.item_name} expense from ${item.expense_date} to Trash`"
+                                                v-if="
+                                                    page.props.householdPermissions.includes(
+                                                        'expense_trash',
+                                                    )
+                                                "
                                                 title="Move to Trash"
                                                 @click="trashFromDetails(item)"
                                                 ><Trash2 aria-hidden="true"
@@ -636,6 +659,11 @@ function money(amount: string) {
                                 type="button"
                                 variant="outline"
                                 size="sm"
+                                v-if="
+                                    page.props.householdPermissions.includes(
+                                        'item_create',
+                                    )
+                                "
                                 @click="itemOpen = true"
                                 ><Plus aria-hidden="true" /> Add item</Button
                             >
@@ -674,7 +702,7 @@ function money(amount: string) {
                                 {{
                                     precision > 0
                                         ? `Enter a positive amount with up to ${precision} decimal places.`
-                                        : 'Enter a positive whole amount; commas are added automatically.'
+                                        : 'Enter numbers only; commas are added automatically.'
                                 }}
                             </p>
                             <InputError :message="expense.errors.amount" />
@@ -694,24 +722,23 @@ function money(amount: string) {
                         </div>
                     </div>
                     <div>
-                        <label for="payer" class="text-sm font-medium"
-                            >Paid by</label
+                        <p class="text-sm font-medium">Paid by</p>
+                        <p
+                            class="mt-1 rounded-md border bg-muted/40 px-3 py-2 text-sm"
                         >
-                        <select
-                            id="payer"
-                            v-model="expense.payer_id"
-                            class="mt-1 w-full rounded-md border bg-background px-3 py-2"
-                        >
-                            <option value="">Not specified</option>
-                            <option
-                                v-for="member in members"
-                                :key="member.id"
-                                :value="String(member.id)"
-                            >
-                                {{ member.name }}
-                            </option>
-                        </select>
-                        <InputError :message="expense.errors.payer_id" />
+                            {{
+                                editing
+                                    ? originalPayerName
+                                    : page.props.auth.user?.name
+                            }}
+                        </p>
+                        <p class="mt-1 text-xs text-muted-foreground">
+                            {{
+                                editing
+                                    ? 'The original payer is kept when editing.'
+                                    : 'Your account is recorded as the person entering this expense.'
+                            }}
+                        </p>
                     </div>
                     <div>
                         <label for="notes" class="text-sm font-medium"
