@@ -46,7 +46,11 @@ A feature is done when its acceptance criteria pass, server-side authorization a
 
 ### System administrator
 
-Run `php artisan xlite:create-system-admin` in an interactive terminal to create a new system administrator. The command prompts for name, a unique email, password and password confirmation; password input is hidden and the password is stored as a hash. It does not promote or overwrite an existing account. System administrator status is separate from household ownership. Do not pass passwords as command-line arguments or store them in documentation.
+In the Lerd environment, run `lerd artisan xlite:create-system-admin` in an interactive terminal to create a new system administrator. The command prompts for name, a unique email, password and password confirmation; password input is hidden and the password is stored as a hash. It does not promote or overwrite an existing account. System administrator status is separate from household ownership. Do not pass passwords as command-line arguments or store them in documentation.
+
+### MySQL development database
+
+Lerd configures the app to connect to its MySQL service using the container hostname, so run Artisan through `lerd artisan` when it needs the database. The local MySQL database is `xlite`; Lerd also creates `xlite_testing`. Automated tests are deliberately isolated in memory using SQLite, as enforced by `phpunit.xml` and `Tests\TestCase`; do not redirect them to the development database. Keep a restorable backup before changing databases or applying destructive operations.
 
 ### PWA verification
 
