@@ -25,12 +25,13 @@ void test('service worker caches only public offline assets and uses network for
     const deleted = [];
     const offline = new Response('offline fallback');
     const icon = new Response('public icon');
+    let missingFallback = false;
     const cache = {
         addAll: async (assets) => {
             added.push(...assets);
         },
         match: async (key) =>
-            key === '/offline.html'
+            key === '/offline.html' && !missingFallback
                 ? offline
                 : key === '/icons/icon-192.png'
                   ? icon
@@ -54,6 +55,7 @@ void test('service worker caches only public offline assets and uses network for
         },
         location: { origin: 'https://xlite.test' },
         clients: { claim: async () => {} },
+        skipWaiting: async () => {},
     };
     runInNewContext(await readFile('public/service-worker.js', 'utf8'), {
         self,
@@ -79,7 +81,7 @@ void test('service worker caches only public offline assets and uses network for
         },
     });
     await pending;
-    assert.deepEqual(deleted, ['xlite-offline-v0']);
+    assert.deepEqual(deleted, ['xlite-offline-v0', 'xlite-offline-v1']);
     const request = {
         method: 'GET',
         url: 'https://xlite.test/dashboard',
@@ -101,6 +103,15 @@ void test('service worker caches only public offline assets and uses network for
         },
     });
     assert.equal(await (await response).text(), 'offline fallback');
+    missingFallback = true;
+    handlers.fetch({
+        request,
+        respondWith: (promise) => {
+            response = promise;
+        },
+    });
+    assert.equal((await response).status, 503);
+    assert.match(await (await response).text(), /Connect to the internet/);
     let intercepted = false;
     handlers.fetch({
         request: { ...request, method: 'POST' },

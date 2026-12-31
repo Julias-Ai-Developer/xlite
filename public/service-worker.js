@@ -1,9 +1,12 @@
-const CACHE_NAME = 'xlite-offline-v1';
+const CACHE_NAME = 'xlite-offline-v2';
 const OFFLINE_ASSETS = ['/offline.html', '/icons/icon-192.png'];
 
 self.addEventListener('install', (event) => {
     event.waitUntil(
-        caches.open(CACHE_NAME).then((cache) => cache.addAll(OFFLINE_ASSETS)),
+        caches.open(CACHE_NAME).then(async (cache) => {
+            await cache.addAll(OFFLINE_ASSETS);
+            await self.skipWaiting();
+        }),
     );
 });
 
@@ -36,20 +39,27 @@ self.addEventListener('fetch', (event) => {
 
     if (request.mode === 'navigate') {
         event.respondWith(
-            fetch(request).catch(
-                async () =>
-                    (await caches.open(CACHE_NAME)).match('/offline.html') ??
+            fetch(request).catch(async () => {
+                const fallback = await (
+                    await caches.open(CACHE_NAME)
+                ).match('/offline.html');
+                return (
+                    fallback ??
                     new Response('Connect to the internet to use XLite.', {
                         status: 503,
                         headers: { 'Content-Type': 'text/plain' },
-                    }),
-            ),
+                    })
+                );
+            }),
         );
     } else if (new URL(request.url).pathname === '/icons/icon-192.png') {
         event.respondWith(
-            fetch(request).catch(async () =>
-                (await caches.open(CACHE_NAME)).match('/icons/icon-192.png'),
-            ),
+            fetch(request).catch(async () => {
+                const icon = await (
+                    await caches.open(CACHE_NAME)
+                ).match('/icons/icon-192.png');
+                return icon ?? Response.error();
+            }),
         );
     }
 });

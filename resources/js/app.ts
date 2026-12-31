@@ -50,11 +50,17 @@ if (
     'serviceWorker' in navigator &&
     window.isSecureContext
 ) {
-    window.addEventListener('load', () => {
+    const registerServiceWorker = () => {
         void navigator.serviceWorker
             .register('/service-worker.js')
-            .catch(() => {
-                // XLite remains usable online if offline support is unavailable.
+            .catch((error: unknown) => {
+                console.warn('XLite could not enable its offline page.', error);
             });
-    });
+    };
+
+    if (document.readyState === 'complete') {
+        registerServiceWorker();
+    } else {
+        window.addEventListener('load', registerServiceWorker, { once: true });
+    }
 }
