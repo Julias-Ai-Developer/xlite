@@ -5,6 +5,7 @@
         <meta name="viewport" content="width=device-width, initial-scale=1" />
         <meta name="theme-color" content="#205d45" />
         <title>You're offline - XLite</title>
+        <script src="/offline-expenses.js" defer></script>
         <style>
             * {
                 box-sizing: border-box;
@@ -54,16 +55,70 @@
                 outline: 3px solid #81a66f;
                 outline-offset: 3px;
             }
+            form {
+                text-align: left;
+            }
+            label {
+                display: block;
+                margin-top: 12px;
+                font-weight: 600;
+            }
+            input,
+            select,
+            textarea {
+                width: 100%;
+                padding: 10px;
+                margin-top: 4px;
+                border: 1px solid #a9c1b1;
+                border-radius: 8px;
+                font: inherit;
+            }
+            button {
+                margin-top: 16px;
+                border: 0;
+                border-radius: 999px;
+                background: #205d45;
+                color: white;
+                padding: 12px 22px;
+                font: inherit;
+                cursor: pointer;
+            }
+            .pending {
+                text-align: left;
+                overflow-wrap: anywhere;
+            }
+            .pending button {
+                background: #8b3333;
+                padding: 6px 12px;
+            }
         </style>
     </head>
     <body>
         <main>
             <img src="/icons/icon-192.png" alt="" />
-            <h1>You're offline</h1>
-            <p>
-                Connect to the internet to use XLite and record expenses. Your
-                existing household data remains on the server.
-            </p>
+            <h1>Offline expenses</h1>
+            <p id="offline-message">Loading saved household information…</p>
+            <form id="offline-form" hidden>
+                <label
+                    >Household<select name="household" required></select
+                ></label>
+                <label
+                    >Expense item<select name="item" required></select
+                ></label>
+                <label
+                    >Amount<input name="amount" inputmode="decimal" required
+                /></label>
+                <label>Date<input name="date" type="date" required /></label>
+                <label
+                    >Notes<textarea
+                        name="notes"
+                        maxlength="5000"
+                        rows="2"
+                    ></textarea>
+                </label>
+                <button type="submit">Save on this device</button>
+            </form>
+            <div id="offline-pending" class="pending"></div>
             <a href="/">Try again</a>
         </main>
     </body>

@@ -1,5 +1,9 @@
-const CACHE_NAME = 'xlite-offline-v2';
-const OFFLINE_ASSETS = ['/offline.html', '/icons/icon-192.png'];
+const CACHE_NAME = 'xlite-offline-v3';
+const OFFLINE_ASSETS = [
+    '/offline.html',
+    '/offline-expenses.js',
+    '/icons/icon-192.png',
+];
 
 self.addEventListener('install', (event) => {
     event.waitUntil(
@@ -52,12 +56,12 @@ self.addEventListener('fetch', (event) => {
                 );
             }),
         );
-    } else if (new URL(request.url).pathname === '/icons/icon-192.png') {
+    } else if (OFFLINE_ASSETS.includes(new URL(request.url).pathname)) {
         event.respondWith(
             fetch(request).catch(async () => {
                 const icon = await (
                     await caches.open(CACHE_NAME)
-                ).match('/icons/icon-192.png');
+                ).match(new URL(request.url).pathname);
                 return icon ?? Response.error();
             }),
         );

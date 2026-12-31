@@ -8,6 +8,7 @@ use App\Http\Controllers\HouseholdInvitationController;
 use App\Http\Controllers\HouseholdMemberPermissionController;
 use App\Http\Controllers\HouseholdOwnershipController;
 use App\Http\Controllers\HouseholdSettingsController;
+use App\Http\Controllers\OfflineExpenseController;
 use App\Http\Controllers\SystemHouseholdController;
 use App\Http\Middleware\RequireHousehold;
 use App\Http\Middleware\RequireHouseholdPermission;
@@ -18,6 +19,8 @@ Route::inertia('/', 'Welcome')->name('home');
 Route::get('invitations/{token}', [HouseholdInvitationController::class, 'show'])->name('invitations.show');
 
 Route::middleware(['auth', 'verified'])->group(function () {
+    Route::get('offline-expenses/context', [OfflineExpenseController::class, 'context']);
+    Route::post('offline-expenses', [OfflineExpenseController::class, 'store']);
     Route::get('admin/households', [SystemHouseholdController::class, 'index'])->name('admin.households.index');
     Route::middleware(RequireHousehold::class)->group(function () {
         Route::get('items', [ExpenseItemController::class, 'index'])->name('items.index');

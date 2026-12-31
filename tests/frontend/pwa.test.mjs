@@ -42,6 +42,7 @@ void test('service worker caches only public offline assets and uses network for
         keys: async () => [
             'xlite-offline-v0',
             'xlite-offline-v1',
+            'xlite-offline-v2',
             'another-app',
         ],
         delete: async (name) => {
@@ -74,14 +75,22 @@ void test('service worker caches only public offline assets and uses network for
         },
     });
     await pending;
-    assert.deepEqual(added, ['/offline.html', '/icons/icon-192.png']);
+    assert.deepEqual(added, [
+        '/offline.html',
+        '/offline-expenses.js',
+        '/icons/icon-192.png',
+    ]);
     handlers.activate({
         waitUntil: (promise) => {
             pending = promise;
         },
     });
     await pending;
-    assert.deepEqual(deleted, ['xlite-offline-v0', 'xlite-offline-v1']);
+    assert.deepEqual(deleted, [
+        'xlite-offline-v0',
+        'xlite-offline-v1',
+        'xlite-offline-v2',
+    ]);
     const request = {
         method: 'GET',
         url: 'https://xlite.test/dashboard',
@@ -132,4 +141,143 @@ void test('service worker caches only public offline assets and uses network for
         },
     });
     assert.equal(intercepted, false);
+});
+
+void test('offline queue only syncs entries for the signed-in user and keeps rejected entries', async () => {
+    const stored = new Map();
+    const storage = {
+        get length() {
+            return stored.size;
+        },
+        key: (index) => [...stored.keys()][index] ?? null,
+        getItem: (key) => stored.get(key) ?? null,
+        setItem: (key, value) => stored.set(key, value),
+        removeItem: (key) => stored.delete(key),
+    };
+    const entry = (id, user) => ({ id, user_id: user });
+    storage.setItem('xlite-offline-entry:one', JSON.stringify(entry('one', 1)));
+    storage.setItem('xlite-offline-entry:two', JSON.stringify(entry('two', 1)));
+    storage.setItem(
+        'xlite-offline-entry:other',
+        JSON.stringify(entry('other', 2)),
+    );
+    const posted = [];
+    const window = {
+        addEventListener() {},
+        dispatchEvent() {},
+        setInterval() {},
+    };
+    runInNewContext(await readFile('public/offline-expenses.js', 'utf8'), {
+        localStorage: storage,
+        window,
+        navigator: { onLine: true },
+        document: { getElementById: () => null },
+        Event,
+        fetch: async (url, options) => {
+            if (url.endsWith('/context'))
+                return new Response(
+                    JSON.stringify({
+                        user: { id: 1 },
+                        households: [],
+                        csrf: 'token',
+                    }),
+                    { headers: { 'content-type': 'application/json' } },
+                );
+            const data = JSON.parse(options.body);
+            posted.push(data.id);
+            return data.id === 'one'
+                ? new Response('{}', { status: 200 })
+                : new Response(
+                      JSON.stringify({ message: 'Currency changed' }),
+                      { status: 409 },
+                  );
+        },
+    });
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    assert.deepEqual(posted, ['one', 'two']);
+    assert.equal(storage.getItem('xlite-offline-entry:one'), null);
+    assert.equal(
+        JSON.parse(storage.getItem('xlite-offline-entry:two')).error,
+        'Currency changed',
+    );
+    assert.notEqual(storage.getItem('xlite-offline-entry:other'), null);
+});
+
+void test('offline form saves a valid entry locally with its original account and household', async () => {
+    const saved = {
+        user: { id: 7, name: 'Member' },
+        households: [
+            {
+                id: 3,
+                name: 'Home',
+                currency: 'UGX',
+                digits: 0,
+                items: [{ id: 9, name: 'Water' }],
+            },
+        ],
+    };
+    const stored = new Map([['xlite-offline-context', JSON.stringify(saved)]]);
+    const storage = {
+        get length() {
+            return stored.size;
+        },
+        key: (i) => [...stored.keys()][i] ?? null,
+        getItem: (key) => stored.get(key) ?? null,
+        setItem: (key, value) => stored.set(key, value),
+        removeItem: (key) => stored.delete(key),
+    };
+    const select = () => ({
+        value: '',
+        replaceChildren(...children) {
+            this.options = children;
+            this.value = children[0]?.value ?? '';
+        },
+        add(option) {
+            this.options ||= [];
+            this.options.push(option);
+            if (!this.value) this.value = String(option.value);
+        },
+    });
+    const household = select();
+    const item = select();
+    const fields = {
+        amount: { value: '' },
+        date: { value: '' },
+        notes: { value: '' },
+        namedItem: (name) => ({ household, item })[name],
+    };
+    const form = { elements: fields, hidden: true };
+    const node = () => ({ textContent: '', replaceChildren() {}, append() {} });
+    const message = node();
+    const pending = node();
+    const document = {
+        getElementById: (id) =>
+            ({
+                'offline-form': form,
+                'offline-message': message,
+                'offline-pending': pending,
+            })[id],
+        createElement: node,
+    };
+    runInNewContext(await readFile('public/offline-expenses.js', 'utf8'), {
+        localStorage: storage,
+        document,
+        navigator: { onLine: false },
+        window: { addEventListener() {}, dispatchEvent() {}, setInterval() {} },
+        Option: function (text, value) {
+            this.text = text;
+            this.value = String(value);
+        },
+        crypto: { randomUUID: () => 'test-id' },
+    });
+    item.value = '9';
+    fields.amount.value = '20,000';
+    fields.notes.value = 'Paid in cash';
+    form.onsubmit({ preventDefault() {} });
+    const queued = JSON.parse(stored.get('xlite-offline-entry:test-id'));
+    assert.equal(queued.user_id, 7);
+    assert.equal(queued.household_id, 3);
+    assert.equal(queued.expense_item_id, 9);
+    assert.equal(queued.amount, '20000');
+    assert.equal(queued.notes, 'Paid in cash');
 });

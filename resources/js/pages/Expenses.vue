@@ -265,6 +265,11 @@ function money(amount: string) {
                 <p class="mt-2 text-muted-foreground">
                     Keep a shared record of where your money goes.
                 </p>
+                <a
+                    href="/offline.html"
+                    class="mt-2 inline-block text-sm text-emerald-700 underline"
+                    >Offline expenses and pending sync</a
+                >
             </div>
             <button
                 type="button"

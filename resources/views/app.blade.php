@@ -7,6 +7,7 @@
         <meta name="apple-mobile-web-app-capable" content="yes">
         <meta name="apple-mobile-web-app-title" content="XLite">
         <link rel="manifest" href="/manifest.webmanifest">
+        <script src="/offline-expenses.js" defer></script>
 
         {{-- Inline script to detect system dark mode preference and apply it immediately --}}
         <script>

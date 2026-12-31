@@ -17,6 +17,7 @@ type Props = {
 };
 
 const handleLogout = () => {
+    localStorage.removeItem('xlite-offline-context');
     router.flushAll();
 };
 

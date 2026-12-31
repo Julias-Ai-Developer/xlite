@@ -35,7 +35,8 @@ onUnmounted(() => {
         role="status"
         class="fixed inset-x-0 top-0 z-[100] bg-amber-100 px-4 py-3 text-center text-sm font-medium text-amber-950 shadow"
     >
-        XLite can’t connect. Reconnect to continue. If a submission was
-        interrupted, check your expenses before trying again.
+        XLite can’t connect.
+        <a href="/offline.html" class="underline">Record an offline expense</a>
+        or reconnect to continue.
     </div>
 </template>
