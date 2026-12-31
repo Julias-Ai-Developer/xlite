@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\Expense;
 use App\Support\CurrentHousehold;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -34,9 +35,11 @@ class DashboardController extends Controller
         $households = $request->user()->households()->orderBy('name')->get(['households.id', 'households.name', 'households.currency']);
         $query = Expense::query()->where('expenses.household_id', $current?->id)->whereBetween('expense_date', [$from, $to]);
         $itemName = "COALESCE(NULLIF(TRIM(expenses.description), ''), categories.name, 'Unnamed expense')";
-        $breakdown = (clone $query)->toBase()->leftJoin('categories', 'categories.id', '=', 'expenses.category_id')
-            ->selectRaw("$itemName as name, SUM(expenses.amount) as total")
-            ->groupByRaw($itemName)->orderByDesc('total')->get()
+        $spendingRows = (clone $query)->toBase()->leftJoin('categories', 'categories.id', '=', 'expenses.category_id')
+            ->selectRaw("$itemName as item_name, expenses.amount");
+        $breakdown = DB::query()->fromSub($spendingRows, 'spending_rows')
+            ->select('item_name as name')->selectRaw('SUM(amount) as total')
+            ->groupBy('item_name')->orderByDesc('total')->get()
             ->map(fn ($row) => ['name' => $row->name, 'total' => (string) $row->total]);
 
         return Inertia::render('Dashboard', [
