@@ -123,6 +123,20 @@ test('expenses require a selected item from the current household', function () 
     $this->assertDatabaseHas('expenses', ['household_id' => $home->id, 'description' => 'Water', 'expense_item_id' => $local->id]);
 });
 
+test('typed expense item names create a new item or reuse an existing household item', function () {
+    [$home, $other, $owner, $member, $outsider, $category] = expenseSetup();
+    $this->actingAs($member)->withSession(['household_id' => $home->id]);
+    $input = ['expense_item_name' => '  Electricity  ', 'amount' => '1200', 'expense_date' => '2026-12-30'];
+
+    $this->post(route('expenses.store'), $input)->assertRedirect();
+    $item = ExpenseItem::where('household_id', $home->id)->where('name_key', 'electricity')->firstOrFail();
+    $this->assertDatabaseHas('expenses', ['household_id' => $home->id, 'expense_item_id' => $item->id, 'description' => 'Electricity']);
+
+    $this->post(route('expenses.store'), [...$input, 'expense_item_name' => 'ELECTRICITY'])->assertRedirect();
+    expect(ExpenseItem::where('household_id', $home->id)->count())->toBe(1)
+        ->and(Expense::where('household_id', $home->id)->where('expense_item_id', $item->id)->count())->toBe(2);
+});
+
 test('legacy expenses without a name retain their category as a fallback in lists, dashboard and trash', function () {
     [$home, $other, $owner, $member, $outsider, $category] = expenseSetup();
     $item = Expense::create([...expenseInput($category, $owner), 'description' => null, 'household_id' => $home->id, 'created_by' => $owner->id, 'currency' => 'UGX']);

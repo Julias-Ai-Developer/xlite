@@ -61,6 +61,7 @@ const expense = useForm({
     amount: '',
     expense_date: localDate,
     expense_item_id: '',
+    expense_item_name: '',
     notes: '',
 });
 const filters = useForm({
@@ -79,26 +80,9 @@ const precision = computed(() =>
     currencyDigits(props.household?.currency ?? 'UGX', page.props.currencies),
 );
 const expenseOpen = ref(false);
-const itemOpen = ref(false);
-const itemForm = useForm({ name: '', return_to: 'expenses' });
-function closeItem() {
-    itemOpen.value = false;
-    itemForm.reset('name');
-    itemForm.clearErrors();
-}
-function saveItem() {
-    itemForm.post('/items', {
-        preserveScroll: true,
-        onSuccess: (response) => {
-            const id = response.props.createdExpenseItemId;
-            if (typeof id === 'number') {
-                expense.expense_item_id = String(id);
-                expense.clearErrors('expense_item_id');
-            }
-            closeItem();
-        },
-    });
-}
+const canCreateItem = computed(() =>
+    page.props.householdPermissions.includes('item_create'),
+);
 const editing = ref<number | null>(null);
 const originalPayerName = ref('');
 const heading = computed(() =>
@@ -126,6 +110,7 @@ function edit(item: Expense) {
     expense.expense_item_id = item.expense_item_id
         ? String(item.expense_item_id)
         : '';
+    expense.expense_item_name = '';
     expense.notes = item.notes ?? '';
     expense.clearErrors();
     expenseOpen.value = true;
@@ -644,36 +629,39 @@ function money(amount: string) {
                 >
                 <form class="space-y-4" @submit.prevent="saveExpense">
                     <div>
-                        <label for="description" class="text-sm font-medium"
+                        <label
+                            for="expense-item-name"
+                            class="text-sm font-medium"
                             >Expense item name *</label
                         >
                         <ItemNameSelect
                             v-model="expense.expense_item_id"
+                            v-model:new-item-name="expense.expense_item_name"
                             :items="items"
+                            :can-create="canCreateItem"
                         />
                         <div
-                            class="mt-2 flex flex-wrap items-center justify-between gap-2"
+                            class="mt-2"
                         >
                             <p
                                 id="item-name-help"
                                 class="text-xs text-muted-foreground"
                             >
-                                Search and select an item.
+                                {{
+                                    expense.expense_item_name
+                                        ? canCreateItem
+                                            ? 'This new item will be added when you save the expense.'
+                                            : 'You do not have permission to add new items. Select an existing item.'
+                                        : 'Type to find an existing item or enter a new item name.'
+                                }}
                             </p>
-                            <Button
-                                type="button"
-                                variant="outline"
-                                size="sm"
-                                v-if="
-                                    page.props.householdPermissions.includes(
-                                        'item_create',
-                                    )
-                                "
-                                @click="itemOpen = true"
-                                ><Plus aria-hidden="true" /> Add item</Button
-                            >
                         </div>
-                        <InputError :message="expense.errors.expense_item_id" />
+                        <InputError
+                            :message="
+                                expense.errors.expense_item_name ??
+                                expense.errors.expense_item_id
+                            "
+                        />
                     </div>
                     <div class="grid gap-4 sm:grid-cols-2">
                         <div>
@@ -765,59 +753,18 @@ function money(amount: string) {
                             Cancel</button
                         ><button
                             type="submit"
-                            :disabled="expense.processing"
+                            :disabled="
+                                expense.processing ||
+                                (!expense.expense_item_id &&
+                                    (!expense.expense_item_name.trim() ||
+                                        !canCreateItem))
+                            "
                             class="rounded-md bg-emerald-700 px-4 py-2 text-sm font-medium text-white disabled:opacity-50"
                         >
                             {{ editing ? 'Save changes' : 'Add expense' }}
                         </button>
                     </div>
                 </form>
-                <Dialog
-                    :open="itemOpen"
-                    @update:open="
-                        (open) => {
-                            if (!open) closeItem();
-                        }
-                    "
-                >
-                    <DialogContent>
-                        <DialogHeader
-                            ><DialogTitle>Add expense item</DialogTitle
-                            ><DialogDescription
-                                >Add an item for this household. It will be
-                                selected in your expense.</DialogDescription
-                            ></DialogHeader
-                        >
-                        <form class="space-y-4" @submit.prevent="saveItem">
-                            <div>
-                                <label
-                                    for="new-expense-item"
-                                    class="text-sm font-medium"
-                                    >Item name *</label
-                                ><input
-                                    id="new-expense-item"
-                                    v-model="itemForm.name"
-                                    required
-                                    maxlength="255"
-                                    placeholder="e.g. Electricity"
-                                    class="mt-1 w-full rounded-md border bg-background px-3 py-2"
-                                /><InputError :message="itemForm.errors.name" />
-                            </div>
-                            <div class="flex justify-end gap-3">
-                                <Button
-                                    type="button"
-                                    variant="outline"
-                                    @click="closeItem"
-                                    >Cancel</Button
-                                ><Button
-                                    type="submit"
-                                    :disabled="itemForm.processing"
-                                    >Add item</Button
-                                >
-                            </div>
-                        </form>
-                    </DialogContent>
-                </Dialog>
             </DialogContent></Dialog
         >
         <Dialog

@@ -77,6 +77,18 @@ test('permissions are scoped to each household and owners retain all actions', f
     $this->actingAs($owner)->withSession(['household_id' => $home->id])->post(route('items.store'), ['name' => 'Water'])->assertRedirect();
 });
 
+test('creating a new item while adding an expense requires item creation permission', function () {
+    [$home, $owner, $member] = permissionSetup();
+    $item = ExpenseItem::create(['household_id' => $home->id, 'name' => 'Water', 'name_key' => 'water']);
+    $home->users()->updateExistingPivot($member->id, ['permissions' => json_encode(['expense_create'])]);
+    $this->actingAs($member)->withSession(['household_id' => $home->id]);
+    $input = ['amount' => '1000', 'expense_date' => '2026-12-30'];
+
+    $this->post(route('expenses.store'), [...$input, 'expense_item_name' => 'Electricity'])->assertForbidden();
+    $this->post(route('expenses.store'), [...$input, 'expense_item_id' => $item->id])->assertRedirect();
+    $this->assertDatabaseMissing('expense_items', ['household_id' => $home->id, 'name_key' => 'electricity']);
+});
+
 test('ownership transfer gives the former owner default member permissions', function () {
     [$home, $owner, $member] = permissionSetup();
     $home->users()->updateExistingPivot($member->id, ['permissions' => json_encode([])]);

@@ -6,6 +6,7 @@ use App\Models\Expense;
 use App\Models\ExpenseItem;
 use App\Models\Household;
 use App\Support\CurrentHousehold;
+use App\Support\HouseholdPermissions;
 use App\Support\MoneyAmount;
 use Brick\Math\BigInteger;
 use Brick\Money\Currency;
@@ -90,7 +91,9 @@ class ExpenseController extends Controller
         DB::transaction(function () use ($household, $request) {
             $household = Household::whereKey($household->id)->lockForUpdate()->firstOrFail();
             $data = $this->validateExpense($request, $household);
-            $item = ExpenseItem::where('household_id', $household->id)->whereKey($data['expense_item_id'])->lockForUpdate()->firstOrFail();
+            $item = $this->resolveExpenseItem($request, $household, $data);
+            $data['expense_item_id'] = $item->id;
+            unset($data['expense_item_name']);
             Expense::create([...$data, 'description' => $item->name, 'household_id' => $household->id, 'created_by' => $request->user()->id, 'payer_id' => $request->user()->id, 'currency' => $household->currency]);
 
         });
@@ -105,7 +108,9 @@ class ExpenseController extends Controller
         DB::transaction(function () use ($household, $expense, $request) {
             $household = Household::whereKey($household->id)->lockForUpdate()->firstOrFail();
             $data = $this->validateExpense($request, $household);
-            $item = ExpenseItem::where('household_id', $household->id)->whereKey($data['expense_item_id'])->lockForUpdate()->firstOrFail();
+            $item = $this->resolveExpenseItem($request, $household, $data);
+            $data['expense_item_id'] = $item->id;
+            unset($data['expense_item_name']);
             Expense::where('household_id', $household->id)->whereKey($expense->id)->lockForUpdate()->firstOrFail()->update([...$data, 'description' => $item->name]);
 
         });
@@ -166,13 +171,55 @@ class ExpenseController extends Controller
                 }
             }],
             'expense_date' => ['required', 'date_format:Y-m-d'],
-            'expense_item_id' => ['required', 'integer', Rule::exists('expense_items', 'id')->where('household_id', $household->id)],
+            'expense_item_id' => ['nullable', 'integer', 'required_without:expense_item_name', Rule::exists('expense_items', 'id')->where('household_id', $household->id)],
+            'expense_item_name' => ['nullable', 'string', 'max:255', 'required_without:expense_item_id'],
             'notes' => ['nullable', 'string', 'max:5000'],
         ], [
             'expense_item_id.required' => 'Select an expense item.',
+            'expense_item_name.required_without' => 'Select or enter an expense item.',
         ]);
         $data['amount'] = MoneyAmount::toMinor($data['amount'], $household->currency);
 
         return $data;
+    }
+
+    /** @param array<string, mixed> $data */
+    private function resolveExpenseItem(Request $request, Household $household, array $data): ExpenseItem
+    {
+        if (! empty($data['expense_item_id'])) {
+            return ExpenseItem::where('household_id', $household->id)
+                ->whereKey($data['expense_item_id'])
+                ->lockForUpdate()
+                ->firstOrFail();
+        }
+
+        $name = trim((string) ($data['expense_item_name'] ?? ''));
+        if ($name === '') {
+            throw \Illuminate\Validation\ValidationException::withMessages([
+                'expense_item_name' => 'Enter an expense item name.',
+            ]);
+        }
+
+        $nameKey = mb_strtolower($name);
+        $item = ExpenseItem::where('household_id', $household->id)
+            ->where('name_key', $nameKey)
+            ->lockForUpdate()
+            ->first();
+
+        if ($item) {
+            return $item;
+        }
+
+        abort_unless(
+            in_array('item_create', HouseholdPermissions::forMember($household, $request->user()), true),
+            403,
+            'You do not have permission to add expense items.',
+        );
+
+        return ExpenseItem::create([
+            'household_id' => $household->id,
+            'name' => $name,
+            'name_key' => $nameKey,
+        ]);
     }
 }
