@@ -6,6 +6,7 @@ use App\Models\Household;
 use App\Models\HouseholdInvitation;
 use App\Support\HouseholdLanding;
 use App\Support\HouseholdPermissions;
+use App\Support\HouseholdRoles;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -87,7 +88,8 @@ class HouseholdInvitationController extends Controller
             if ($household->users()->whereKey($request->user()->id)->exists()) {
                 return false;
             }
-            $household->users()->attach($request->user()->id, ['role' => 'member', 'permissions' => json_encode(HouseholdPermissions::defaults()), 'modules' => json_encode(HouseholdPermissions::newMemberModules()), 'household_role_id' => $invitation->household_role_id, 'allowed_item_ids' => $invitation->allowed_item_ids]);
+            $roleId = $invitation->household_role_id ?? HouseholdRoles::createForMember($household, $request->user(), HouseholdPermissions::newMemberModules(), HouseholdPermissions::defaults())->id;
+            $household->users()->attach($request->user()->id, ['role' => 'member', 'permissions' => json_encode(HouseholdPermissions::defaults()), 'modules' => json_encode(HouseholdPermissions::newMemberModules()), 'household_role_id' => $roleId, 'allowed_item_ids' => $invitation->allowed_item_ids]);
             $invitation->forceFill(['used_at' => now()])->save();
             $request->session()->put('household_id', $household->id);
 

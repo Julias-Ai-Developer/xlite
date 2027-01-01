@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\Household;
 use App\Support\HouseholdPermissions;
+use App\Support\HouseholdRoles;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -20,8 +21,9 @@ class HouseholdOwnershipController extends Controller
             if ((int) $data['user_id'] === $request->user()->id || ! $household->users()->whereKey($data['user_id'])->wherePivot('role', 'member')->exists()) {
                 throw ValidationException::withMessages(['user_id' => 'Choose an existing member of this household.']);
             }
-            $household->users()->updateExistingPivot($request->user()->id, ['role' => 'member', 'permissions' => json_encode(HouseholdPermissions::defaults()), 'modules' => json_encode(array_keys(HouseholdPermissions::MODULES)), 'household_role_id' => null, 'allowed_item_ids' => null]);
-            $household->users()->updateExistingPivot($data['user_id'], ['role' => 'owner']);
+            $role = HouseholdRoles::createForMember($household, $request->user(), array_keys(HouseholdPermissions::MODULES), HouseholdPermissions::defaults());
+            $household->users()->updateExistingPivot($request->user()->id, ['role' => 'member', 'permissions' => json_encode(HouseholdPermissions::defaults()), 'modules' => json_encode(array_keys(HouseholdPermissions::MODULES)), 'household_role_id' => $role->id, 'allowed_item_ids' => null]);
+            $household->users()->updateExistingPivot($data['user_id'], ['role' => 'owner', 'household_role_id' => null, 'allowed_item_ids' => null]);
         });
 
         return to_route($request->input('return_to') === 'people' ? 'dashboard' : 'household.settings');

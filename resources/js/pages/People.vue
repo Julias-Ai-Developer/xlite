@@ -101,36 +101,12 @@ const memberForm = useForm<{
     allowed_item_ids: number[] | null;
 }>({ household_role_id: null, allowed_item_ids: null });
 const memberRestricted = ref(false);
-function legacyAccess(
-    raw: string | null | undefined,
-    options: Record<string, string>,
-): string[] {
-    if (raw === null || raw === undefined) return Object.keys(options);
-    try {
-        const value: unknown = JSON.parse(raw);
-        return Array.isArray(value)
-            ? value.filter(
-                  (key): key is string =>
-                      typeof key === 'string' && key in options,
-              )
-            : [];
-    } catch {
-        return [];
-    }
-}
 const selectedAccess = computed(() => {
     const role = props.roles.find(
         (item) => item.id === memberForm.household_role_id,
     );
-    const modules =
-        role?.modules ??
-        legacyAccess(memberTarget.value?.pivot.modules, props.moduleOptions);
-    const actions =
-        role?.permissions ??
-        legacyAccess(
-            memberTarget.value?.pivot.permissions,
-            props.permissionOptions,
-        );
+    const modules = role?.modules ?? [];
+    const actions = role?.permissions ?? [];
     return {
         modules:
             modules
@@ -218,8 +194,17 @@ const availableMembers = computed(() =>
 function roleName(member: Member) {
     return (
         props.roles.find((role) => role.id === member.pivot.household_role_id)
-            ?.name ?? 'Existing custom access'
+            ?.name ?? 'Role needs assignment'
     );
+}
+function editMemberRole() {
+    const role = props.roles.find(
+        (item) => item.id === memberForm.household_role_id,
+    );
+    if (!role) return;
+    memberTarget.value = null;
+    tab.value = 'roles';
+    editRole(role);
 }
 function assignedPeople(role: Role): string {
     return (
@@ -590,8 +575,8 @@ function assignedPeople(role: Role): string {
                             v-model="memberForm.household_role_id"
                             class="mt-1 w-full rounded-md border bg-background px-3 py-2"
                         >
-                            <option :value="null">
-                                Existing custom access
+                            <option :value="null" disabled>
+                                Select a role
                             </option>
                             <option
                                 v-for="role in roles"
@@ -613,12 +598,20 @@ function assignedPeople(role: Role): string {
                             <strong>Actions:</strong>
                             {{ selectedAccess.actions }}
                         </p>
+                        <Button
+                            v-if="memberForm.household_role_id !== null"
+                            type="button"
+                            variant="outline"
+                            size="sm"
+                            class="mt-3"
+                            @click="editMemberRole"
+                            >Edit role permissions</Button
+                        >
                         <p
-                            v-if="memberForm.household_role_id === null"
+                            v-if="memberForm.household_role_id !== null"
                             class="mt-2 text-xs text-muted-foreground"
                         >
-                            To change these existing permissions, create a role
-                            and assign it to this person.
+                            Changes to this role affect everyone assigned to it.
                         </p>
                     </div>
                     <fieldset class="space-y-2">
@@ -667,7 +660,11 @@ function assignedPeople(role: Role): string {
                             variant="outline"
                             @click="memberTarget = null"
                             >Cancel</Button
-                        ><Button :disabled="memberForm.processing"
+                        ><Button
+                            :disabled="
+                                memberForm.processing ||
+                                memberForm.household_role_id === null
+                            "
                             >Save access</Button
                         >
                     </div>
