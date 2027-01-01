@@ -28,6 +28,7 @@
     async function sync() {
         if (syncing || !navigator.onLine) return;
         syncing = true;
+        window.dispatchEvent(new Event('xlite-sync-start'));
         try {
             const response = await fetch('/offline-expenses/context', {
                 headers: { Accept: 'application/json' },
@@ -42,7 +43,12 @@
             )
                 return;
             const current = await response.json();
+            delete document.documentElement.dataset.offlineShell;
+            window.dispatchEvent(new Event('xlite-connection-restored'));
             const { csrf, ...saved } = current;
+            const old = context();
+            if (old && old.user.id !== current.user.id)
+                localStorage.removeItem('xlite-offline-page');
             localStorage.setItem(contextKey, JSON.stringify(saved));
             for (const entry of entries(current.user.id)) {
                 let result;
@@ -76,9 +82,11 @@
             }
             window.dispatchEvent(new Event('xlite-offline-updated'));
         } catch {
+            window.dispatchEvent(new Event('xlite-connection-failed'));
             /* Keep all unsent entries for the next attempt. */
         } finally {
             syncing = false;
+            window.dispatchEvent(new Event('xlite-sync-end'));
         }
     }
     function showOfflinePage() {
@@ -204,6 +212,9 @@
     }
     window.addEventListener('xlite-offline-updated', showOfflinePage);
     window.addEventListener('online', () => {
+        void sync();
+    });
+    window.addEventListener('xlite-sync-request', () => {
         void sync();
     });
     showOfflinePage();

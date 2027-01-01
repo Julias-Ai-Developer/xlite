@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import { Head, Link, useForm, usePage } from '@inertiajs/vue3';
-import { computed, ref, watch } from 'vue';
+import { Head, Link, router, useForm, usePage } from '@inertiajs/vue3';
+import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
 import { Pencil, Plus, Trash2 } from '@lucide/vue';
 import { Button } from '@/components/ui/button';
 import InputError from '@/components/InputError.vue';
@@ -79,9 +79,151 @@ filters.transform((data) => ({
 const precision = computed(() =>
     currencyDigits(props.household?.currency ?? 'UGX', page.props.currencies),
 );
+type PendingExpense = {
+    id: string;
+    user_id: number;
+    household_id: number;
+    household_name: string;
+    expense_item_id: number;
+    item_name: string;
+    currency: string;
+    amount: string;
+    expense_date: string;
+    notes: string;
+    error?: string;
+};
+const pending = ref<PendingExpense[]>([]);
+const offline = ref(
+    !navigator.onLine ||
+        document.documentElement.dataset.offlineShell === 'true',
+);
+let needsRefresh = false;
+function updatePending() {
+    const previous = pending.value.length;
+    const userId = page.props.auth.user?.id;
+    const found: PendingExpense[] = [];
+    try {
+        for (let i = 0; i < localStorage.length; i++) {
+            const key = localStorage.key(i);
+            if (!key?.startsWith('xlite-offline-entry:')) continue;
+            try {
+                const entry = JSON.parse(
+                    localStorage.getItem(key) ?? 'null',
+                ) as PendingExpense | null;
+                if (
+                    entry?.user_id === userId &&
+                    entry.household_id === props.household?.id
+                )
+                    found.push(entry);
+            } catch {
+                /* Leave unreadable entries untouched. */
+            }
+        }
+    } catch {
+        return;
+    }
+    pending.value = found;
+    if (previous > found.length && navigator.onLine) {
+        if (expenseOpen.value) needsRefresh = true;
+        else router.reload();
+    }
+}
+function updateConnection() {
+    offline.value = !navigator.onLine;
+}
+function markDisconnected() {
+    offline.value = true;
+}
+async function prepareOfflinePage() {
+    if (
+        !navigator.onLine ||
+        !page.props.auth.user ||
+        !props.household ||
+        !('serviceWorker' in navigator)
+    )
+        return;
+    const scripts = [
+        ...document.querySelectorAll<HTMLScriptElement>(
+            'script[type="module"][src]',
+        ),
+    ]
+        .map((script) => new URL(script.src))
+        .filter(
+            (url) =>
+                url.origin === location.origin &&
+                url.pathname.startsWith('/build/assets/'),
+        )
+        .map((url) => url.pathname);
+    const styles = [
+        ...document.querySelectorAll<HTMLLinkElement>(
+            'link[rel="stylesheet"][href]',
+        ),
+    ]
+        .map((link) => new URL(link.href))
+        .filter(
+            (url) =>
+                url.origin === location.origin &&
+                url.pathname.startsWith('/build/assets/'),
+        )
+        .map((url) => url.pathname);
+    if (!scripts.length) return;
+    const resources = performance
+        .getEntriesByType('resource')
+        .map((entry) => new URL(entry.name))
+        .filter(
+            (url) =>
+                url.origin === location.origin &&
+                url.pathname.startsWith('/build/assets/'),
+        )
+        .map((url) => url.pathname);
+    try {
+        const userId = page.props.auth.user.id;
+        const snapshot = JSON.stringify({
+            page: {
+                component: 'Expenses',
+                props: page.props,
+                url: '/expenses',
+                version: page.version,
+            },
+            scripts,
+            styles,
+        });
+        await navigator.serviceWorker.ready;
+        const cache = await caches.open('xlite-offline-v5');
+        await cache.addAll([...new Set([...scripts, ...styles, ...resources])]);
+        if (
+            page.component === 'Expenses' &&
+            page.props.auth.user?.id === userId &&
+            navigator.onLine
+        )
+            localStorage.setItem('xlite-offline-page', snapshot);
+    } catch {
+        /* Do not replace a working snapshot if preparation fails. */
+    }
+}
+onMounted(() => {
+    updatePending();
+    window.addEventListener('xlite-offline-updated', updatePending);
+    window.addEventListener('storage', updatePending);
+    window.addEventListener('online', updateConnection);
+    window.addEventListener('offline', updateConnection);
+    window.addEventListener('xlite-connection-failed', markDisconnected);
+    window.addEventListener('xlite-connection-restored', updateConnection);
+    void prepareOfflinePage();
+});
+onUnmounted(() => {
+    window.removeEventListener('xlite-offline-updated', updatePending);
+    window.removeEventListener('storage', updatePending);
+    window.removeEventListener('online', updateConnection);
+    window.removeEventListener('offline', updateConnection);
+    window.removeEventListener('xlite-connection-failed', markDisconnected);
+    window.removeEventListener('xlite-connection-restored', updateConnection);
+});
 const expenseOpen = ref(false);
-const canCreateItem = computed(() =>
-    page.props.householdPermissions.includes('item_create'),
+const canCreateItem = computed(
+    () =>
+        !offline.value &&
+        page.props.householdPermissions.includes('item_create'),
 );
 const editing = ref<number | null>(null);
 const originalPayerName = ref('');
@@ -93,6 +235,10 @@ function resetExpense() {
     editing.value = null;
     expense.reset();
     expense.clearErrors();
+    if (needsRefresh && navigator.onLine) {
+        needsRefresh = false;
+        router.reload();
+    }
 }
 function newExpense() {
     resetExpense();
@@ -152,6 +298,63 @@ function updateAmount(event: Event) {
     }
 }
 function saveExpense() {
+    if (offline.value) {
+        if (editing.value || !props.household || !page.props.auth.user) return;
+        const item = props.items.find(
+            (item) => String(item.id) === expense.expense_item_id,
+        );
+        const match = /^(0|[1-9][0-9]*)(?:\.([0-9]+))?$/.exec(expense.amount);
+        if (!item) {
+            expense.setError(
+                'expense_item_id',
+                'Select an existing expense item.',
+            );
+            return;
+        }
+        if (
+            !match ||
+            (match[2] ?? '').length > precision.value ||
+            !/[1-9]/.test(expense.amount) ||
+            (match[1] + (match[2] ?? '').padEnd(precision.value, '0')).replace(
+                /^0+/,
+                '',
+            ).length > 15
+        ) {
+            expense.setError(
+                'amount',
+                'Enter a valid positive amount for this currency.',
+            );
+            return;
+        }
+        try {
+            const id = crypto.randomUUID();
+            const entry: PendingExpense = {
+                id,
+                user_id: page.props.auth.user.id,
+                household_id: props.household.id,
+                household_name: props.household.name,
+                expense_item_id: item.id,
+                item_name: item.name,
+                currency: props.household.currency,
+                amount: expense.amount,
+                expense_date: expense.expense_date,
+                notes: expense.notes,
+            };
+            localStorage.setItem(
+                `xlite-offline-entry:${id}`,
+                JSON.stringify(entry),
+            );
+            updatePending();
+            window.dispatchEvent(new Event('xlite-offline-updated'));
+            resetExpense();
+        } catch {
+            expense.setError(
+                'amount',
+                'Could not save on this device. Check browser storage and try again.',
+            );
+        }
+        return;
+    }
     if (editing.value)
         expense.put(`/expenses/${editing.value}`, {
             onSuccess: resetExpense,
@@ -250,11 +453,10 @@ function money(amount: string) {
                 <p class="mt-2 text-muted-foreground">
                     Keep a shared record of where your money goes.
                 </p>
-                <a
-                    href="/offline.html"
-                    class="mt-2 inline-block text-sm text-emerald-700 underline"
-                    >Offline expenses and pending sync</a
-                >
+                <p v-if="offline" class="mt-2 text-sm text-amber-700">
+                    Showing saved information. New expenses will sync when you
+                    reconnect.
+                </p>
             </div>
             <button
                 type="button"
@@ -276,6 +478,57 @@ function money(amount: string) {
                 >Set up household</Link
             >
         </div>
+        <section
+            v-if="pending.length"
+            class="rounded-2xl border bg-card p-6"
+            aria-labelledby="pending-heading"
+        >
+            <h2 id="pending-heading" class="text-xl font-semibold">
+                Pending sync ({{ pending.length }})
+            </h2>
+            <p class="mt-1 text-sm text-muted-foreground">
+                Saved on this device. These expenses are not yet included in the
+                totals below.
+            </p>
+            <div class="mt-4 overflow-x-auto rounded-lg border">
+                <table class="w-full min-w-[600px] text-left text-sm">
+                    <thead class="bg-muted">
+                        <tr>
+                            <th class="px-4 py-3">Item</th>
+                            <th class="px-4 py-3">Date</th>
+                            <th class="px-4 py-3">Amount</th>
+                            <th class="px-4 py-3">Status</th>
+                        </tr>
+                    </thead>
+                    <tbody class="divide-y">
+                        <tr v-for="entry in pending" :key="entry.id">
+                            <td class="px-4 py-3">{{ entry.item_name }}</td>
+                            <td class="px-4 py-3">{{ entry.expense_date }}</td>
+                            <td class="px-4 py-3">
+                                {{ entry.currency }}
+                                {{
+                                    formatAmountInput(
+                                        entry.amount,
+                                        entry.currency,
+                                        precision,
+                                    )
+                                }}
+                            </td>
+                            <td class="px-4 py-3">
+                                <span class="font-medium text-amber-700">{{
+                                    entry.error
+                                        ? 'Needs attention'
+                                        : 'Pending sync'
+                                }}</span>
+                                <p v-if="entry.error" class="mt-1 text-xs">
+                                    {{ entry.error }}
+                                </p>
+                            </td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+        </section>
         <div class="space-y-6">
             <section
                 aria-labelledby="history-heading"
@@ -298,7 +551,10 @@ function money(amount: string) {
                     </div>
                 </div>
                 <div class="mt-5 space-y-4">
-                    <div class="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+                    <fieldset
+                        :disabled="offline"
+                        class="grid gap-3 disabled:opacity-60 sm:grid-cols-2 xl:grid-cols-4"
+                    >
                         <div>
                             <label for="search" class="text-sm font-medium"
                                 >Item name</label
@@ -376,7 +632,7 @@ function money(amount: string) {
                                 >Reset</Button
                             >
                         </div>
-                    </div>
+                    </fieldset>
                 </div>
                 <p
                     v-if="!expenses.data.length"
@@ -576,6 +832,7 @@ function money(amount: string) {
                                                 size="icon-sm"
                                                 :aria-label="`Edit ${selectedGroup.item_name} expense from ${item.expense_date}`"
                                                 v-if="
+                                                    !offline &&
                                                     page.props.householdPermissions.includes(
                                                         'expense_edit',
                                                     )
@@ -591,6 +848,7 @@ function money(amount: string) {
                                                 class="text-destructive hover:text-destructive"
                                                 :aria-label="`Move ${selectedGroup.item_name} expense from ${item.expense_date} to Trash`"
                                                 v-if="
+                                                    !offline &&
                                                     page.props.householdPermissions.includes(
                                                         'expense_trash',
                                                     )
@@ -640,9 +898,7 @@ function money(amount: string) {
                             :items="items"
                             :can-create="canCreateItem"
                         />
-                        <div
-                            class="mt-2"
-                        >
+                        <div class="mt-2">
                             <p
                                 id="item-name-help"
                                 class="text-xs text-muted-foreground"
@@ -652,7 +908,9 @@ function money(amount: string) {
                                         ? canCreateItem
                                             ? 'This new item will be added when you save the expense.'
                                             : 'You do not have permission to add new items. Select an existing item.'
-                                        : 'Type to find an existing item or enter a new item name.'
+                                        : canCreateItem
+                                          ? 'Select an existing item, or choose Create from the list.'
+                                          : 'Search for and select an existing item.'
                                 }}
                             </p>
                         </div>

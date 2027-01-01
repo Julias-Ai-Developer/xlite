@@ -31,7 +31,7 @@ void test('service worker caches only public offline assets and uses network for
             added.push(...assets);
         },
         match: async (key) =>
-            key === '/offline.html' && !missingFallback
+            key === '/offline-app.html' && !missingFallback
                 ? offline
                 : key === '/icons/icon-192.png'
                   ? icon
@@ -77,6 +77,8 @@ void test('service worker caches only public offline assets and uses network for
     await pending;
     assert.deepEqual(added, [
         '/offline.html',
+        '/offline-app.html',
+        '/offline-app.js',
         '/offline-expenses.js',
         '/icons/icon-192.png',
     ]);
@@ -162,16 +164,25 @@ void test('offline queue only syncs entries for the signed-in user and keeps rej
         JSON.stringify(entry('other', 2)),
     );
     const posted = [];
+    const listeners = {};
+    const events = [];
     const window = {
-        addEventListener() {},
-        dispatchEvent() {},
+        addEventListener(name, callback) {
+            listeners[name] = callback;
+        },
+        dispatchEvent(event) {
+            events.push(event.type);
+        },
         setInterval() {},
     };
     runInNewContext(await readFile('public/offline-expenses.js', 'utf8'), {
         localStorage: storage,
         window,
         navigator: { onLine: true },
-        document: { getElementById: () => null },
+        document: {
+            getElementById: () => null,
+            documentElement: { dataset: {} },
+        },
         Event,
         fetch: async (url, options) => {
             if (url.endsWith('/context'))
@@ -201,6 +212,11 @@ void test('offline queue only syncs entries for the signed-in user and keeps rej
         'Currency changed',
     );
     assert.notEqual(storage.getItem('xlite-offline-entry:other'), null);
+    assert.ok(events.includes('xlite-sync-start'));
+    assert.ok(events.includes('xlite-sync-end'));
+    listeners['xlite-sync-request']();
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    assert.deepEqual(posted, ['one', 'two', 'two']);
 });
 
 void test('offline form saves a valid entry locally with its original account and household', async () => {
@@ -251,6 +267,7 @@ void test('offline form saves a valid entry locally with its original account an
     const message = node();
     const pending = node();
     const document = {
+        documentElement: { dataset: {} },
         getElementById: (id) =>
             ({
                 'offline-form': form,
@@ -280,4 +297,52 @@ void test('offline form saves a valid entry locally with its original account an
     assert.equal(queued.expense_item_id, 9);
     assert.equal(queued.amount, '20000');
     assert.equal(queued.notes, 'Paid in cash');
+});
+
+void test('offline shell starts the saved Expenses app only for the matching account', async () => {
+    const script = await readFile('public/offline-app.js', 'utf8');
+    function start(contextId) {
+        const nodes = [];
+        const unavailable = { hidden: true };
+        const data = {
+            page: {
+                component: 'Expenses',
+                props: { auth: { user: { id: 1 } } },
+            },
+            scripts: ['/build/assets/app.js'],
+            styles: ['/build/assets/app.css'],
+        };
+        const storage = new Map([
+            ['xlite-offline-page', JSON.stringify(data)],
+            [
+                'xlite-offline-context',
+                JSON.stringify({ user: { id: contextId } }),
+            ],
+        ]);
+        const document = {
+            documentElement: { dataset: {} },
+            head: { append: (element) => nodes.push(element) },
+            createElement: () => ({ dataset: {} }),
+            getElementById: () => unavailable,
+        };
+        let path = '';
+        runInNewContext(script, {
+            document,
+            localStorage: { getItem: (key) => storage.get(key) ?? null },
+            history: {
+                replaceState: (_state, _title, url) => {
+                    path = url;
+                },
+            },
+        });
+        return { nodes, unavailable, path };
+    }
+    const valid = start(1);
+    assert.equal(valid.path, '/expenses');
+    assert.equal(valid.nodes.length, 3);
+    assert.equal(valid.nodes[0].dataset.page, 'app');
+    assert.equal(valid.nodes[2].src, '/build/assets/app.js');
+    const differentAccount = start(2);
+    assert.equal(differentAccount.nodes.length, 0);
+    assert.equal(differentAccount.unavailable.hidden, false);
 });

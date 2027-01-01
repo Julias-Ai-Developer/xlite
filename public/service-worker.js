@@ -1,6 +1,8 @@
-const CACHE_NAME = 'xlite-offline-v3';
+const CACHE_NAME = 'xlite-offline-v5';
 const OFFLINE_ASSETS = [
     '/offline.html',
+    '/offline-app.html',
+    '/offline-app.js',
     '/offline-expenses.js',
     '/icons/icon-192.png',
 ];
@@ -44,9 +46,10 @@ self.addEventListener('fetch', (event) => {
     if (request.mode === 'navigate') {
         event.respondWith(
             fetch(request).catch(async () => {
-                const fallback = await (
-                    await caches.open(CACHE_NAME)
-                ).match('/offline.html');
+                const cache = await caches.open(CACHE_NAME);
+                const fallback =
+                    (await cache.match('/offline-app.html')) ??
+                    (await cache.match('/offline.html'));
                 return (
                     fallback ??
                     new Response('Connect to the internet to use XLite.', {
@@ -56,14 +59,21 @@ self.addEventListener('fetch', (event) => {
                 );
             }),
         );
-    } else if (OFFLINE_ASSETS.includes(new URL(request.url).pathname)) {
+    } else if (
+        OFFLINE_ASSETS.includes(new URL(request.url).pathname) ||
+        new URL(request.url).pathname.startsWith('/build/assets/')
+    ) {
         event.respondWith(
-            fetch(request).catch(async () => {
-                const icon = await (
-                    await caches.open(CACHE_NAME)
-                ).match(new URL(request.url).pathname);
-                return icon ?? Response.error();
-            }),
+            caches
+                .open(CACHE_NAME)
+                .then(async (cache) => {
+                    const cached = await cache.match(request);
+                    if (cached) return cached;
+                    const response = await fetch(request);
+                    if (response.ok) await cache.put(request, response.clone());
+                    return response;
+                })
+                .catch(() => Response.error()),
         );
     }
 });

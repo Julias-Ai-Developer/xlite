@@ -16,6 +16,7 @@ use Illuminate\Http\Request;
 use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -195,7 +196,7 @@ class ExpenseController extends Controller
 
         $name = trim((string) ($data['expense_item_name'] ?? ''));
         if ($name === '') {
-            throw \Illuminate\Validation\ValidationException::withMessages([
+            throw ValidationException::withMessages([
                 'expense_item_name' => 'Enter an expense item name.',
             ]);
         }

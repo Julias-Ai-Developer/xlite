@@ -33,13 +33,13 @@ watch(
     () => props.newItemName,
     (name) => {
         if (name) search.value = name;
-        else if (!selected.value) search.value = '';
+        else if (!selected.value && !open.value) search.value = '';
     },
 );
 watch(
     () => props.modelValue,
     (id) => {
-        if (!id && !props.newItemName) {
+        if (!id && !props.newItemName && !open.value) {
             search.value = '';
             query.value = '';
         }
@@ -82,6 +82,7 @@ function chooseNew() {
 function onInput(event: Event) {
     search.value = (event.target as HTMLInputElement).value;
     query.value = search.value;
+    open.value = true;
     const exact = props.items.find(
         (item) =>
             item.name.toLocaleLowerCase() ===
@@ -92,8 +93,7 @@ function onInput(event: Event) {
         return;
     }
     emit('update:modelValue', '');
-    emit('update:newItemName', search.value);
-    open.value = true;
+    emit('update:newItemName', '');
     active.value = -1;
 }
 function onKeydown(event: KeyboardEvent) {
@@ -174,9 +174,7 @@ function onKeydown(event: KeyboardEvent) {
                 :aria-selected="active === matches.length"
                 :class="[
                     'cursor-pointer px-3 py-2 text-sm',
-                    active === matches.length
-                        ? 'bg-accent'
-                        : 'hover:bg-accent',
+                    active === matches.length ? 'bg-accent' : 'hover:bg-accent',
                 ]"
                 @mouseenter="active = matches.length"
                 @mousedown.prevent
