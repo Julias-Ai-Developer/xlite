@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import Breadcrumbs from '@/components/Breadcrumbs.vue';
 import SyncStatus from '@/components/SyncStatus.vue';
+import AccountMenu from '@/components/AccountMenu.vue';
 import { router, usePage } from '@inertiajs/vue3';
 import { SidebarTrigger, useSidebar } from '@/components/ui/sidebar';
 import type { BreadcrumbItem } from '@/types';
@@ -63,6 +64,7 @@ withDefaults(
                 </option>
             </select>
             <SyncStatus />
+            <AccountMenu />
         </div>
     </header>
 </template>

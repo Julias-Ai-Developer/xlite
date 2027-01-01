@@ -6,10 +6,6 @@ use Inertia\Testing\AssertableInertia as Assert;
 
 beforeEach(fn () => $this->withoutVite());
 
-test('the welcome page does not expose household listings', function () {
-    $this->get(route('home'))->assertInertia(fn (Assert $page) => $page->component('Welcome')->missing('clients'));
-});
-
 test('household creation cannot grant system administrator privileges', function () {
     $user = User::factory()->create();
     $this->actingAs($user)->post(route('households.store'), ['name' => 'Home', 'is_system_admin' => true])->assertRedirect();

@@ -14,9 +14,17 @@ use App\Http\Controllers\SystemHouseholdController;
 use App\Http\Middleware\RequireHousehold;
 use App\Http\Middleware\RequireHouseholdModule;
 use App\Http\Middleware\RequireHouseholdPermission;
+use App\Support\HouseholdLanding;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
 
-Route::inertia('/', 'Welcome')->name('home');
+Route::get('/', function (Request $request) {
+    if (! $request->user()) return to_route('login');
+    if (! $request->user()->households()->exists()) {
+        return to_route($request->user()->is_system_admin ? 'admin.households.index' : 'household.settings');
+    }
+    return to_route(HouseholdLanding::route($request));
+})->name('home');
 
 Route::get('invitations/{token}', [HouseholdInvitationController::class, 'show'])->name('invitations.show');
 
