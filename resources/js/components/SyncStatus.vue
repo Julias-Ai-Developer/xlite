@@ -105,7 +105,7 @@ onUnmounted(() => {
         :disabled="!online || syncing"
         :title="online ? 'Sync pending expenses' : 'Reconnect to sync'"
         :aria-label="label"
-        class="inline-flex max-w-36 items-center gap-2 rounded-md border px-3 py-2 text-sm font-medium text-muted-foreground hover:bg-accent hover:text-foreground disabled:cursor-not-allowed disabled:opacity-70 sm:max-w-none"
+        class="inline-flex max-w-36 min-w-0 items-center gap-2 rounded-md border px-3 py-2 text-sm font-medium text-muted-foreground hover:bg-accent hover:text-foreground disabled:cursor-not-allowed disabled:opacity-70 sm:max-w-none"
         @click="requestSync"
     >
         <RefreshCw

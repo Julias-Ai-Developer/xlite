@@ -21,6 +21,7 @@ import {
     SidebarMenu,
     SidebarMenuButton,
     SidebarMenuItem,
+    useSidebar,
 } from '@/components/ui/sidebar';
 import { dashboard } from '@/routes';
 import type { NavItem } from '@/types';
@@ -37,6 +38,7 @@ const mainNavItems: NavItem[] = [
     { title: 'Household settings', href: '/household', icon: House },
 ];
 const page = usePage();
+const { isMobile } = useSidebar();
 const moduleByTitle: Record<string, string> = {
     Dashboard: 'dashboard',
     Expenses: 'expenses',
@@ -69,7 +71,7 @@ const visibleNavItems = computed(() => {
 </script>
 
 <template>
-    <Sidebar collapsible="icon" variant="inset">
+    <Sidebar v-if="!isMobile" collapsible="icon" variant="inset">
         <SidebarHeader>
             <SidebarMenu>
                 <SidebarMenuItem>

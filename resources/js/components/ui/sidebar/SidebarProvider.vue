@@ -19,7 +19,8 @@ const emits = defineEmits<{
   "update:open": [open: boolean]
 }>()
 
-const isMobile = useMediaQuery("(max-width: 768px)")
+const isDesktop = useMediaQuery("(min-width: 768px)")
+const isMobile = computed(() => !isDesktop.value)
 const openMobile = ref(false)
 
 const open = useVModel(props, "open", emits, {
@@ -44,7 +45,7 @@ function toggleSidebar() {
 }
 
 useEventListener("keydown", (event: KeyboardEvent) => {
-  if (event.key === SIDEBAR_KEYBOARD_SHORTCUT && (event.metaKey || event.ctrlKey)) {
+  if (!isMobile.value && event.key === SIDEBAR_KEYBOARD_SHORTCUT && (event.metaKey || event.ctrlKey)) {
     event.preventDefault()
     toggleSidebar()
   }

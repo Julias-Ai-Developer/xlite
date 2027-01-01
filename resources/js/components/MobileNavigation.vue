@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Link, usePage } from '@inertiajs/vue3';
+import { Link, router, usePage } from '@inertiajs/vue3';
 import { computed, ref } from 'vue';
 import {
     LayoutGrid,
@@ -11,6 +11,7 @@ import {
     Settings,
     ShieldCheck,
     UsersRound,
+    LogOut,
 } from '@lucide/vue';
 import {
     Dialog,
@@ -19,6 +20,7 @@ import {
     DialogTitle,
 } from '@/components/ui/dialog';
 import { toast } from 'vue-sonner';
+import { logout } from '@/routes';
 
 const page = usePage();
 const open = ref(false);
@@ -83,6 +85,20 @@ function navigate(event: MouseEvent, path: string) {
         if (location.pathname !== '/expenses') location.assign('/expenses');
     } else toast.info('Reconnect to open this page.');
 }
+function handleLogout(event: MouseEvent) {
+    if (
+        !navigator.onLine ||
+        document.documentElement.dataset.offlineShell === 'true'
+    ) {
+        event.preventDefault();
+        event.stopPropagation();
+        toast.info('Reconnect to log out.');
+        return;
+    }
+    localStorage.removeItem('xlite-offline-context');
+    localStorage.removeItem('xlite-offline-page');
+    router.flushAll();
+}
 </script>
 
 <template>
@@ -94,6 +110,7 @@ function navigate(event: MouseEvent, path: string) {
             v-for="item in mainItems"
             :key="item.href"
             :href="item.href"
+            :aria-current="page.url.startsWith(item.href) ? 'page' : undefined"
             class="flex min-h-16 flex-1 flex-col items-center justify-center gap-1 px-1 text-xs text-muted-foreground"
             :class="{
                 'font-semibold text-emerald-700': page.url.startsWith(
@@ -115,7 +132,7 @@ function navigate(event: MouseEvent, path: string) {
     </nav>
     <Dialog v-model:open="open"
         ><DialogContent
-            class="top-auto bottom-0 translate-y-0 rounded-b-none pb-[max(1.5rem,env(safe-area-inset-bottom))] sm:top-1/2 sm:bottom-auto sm:-translate-y-1/2 sm:rounded-lg"
+            class="top-auto bottom-0 max-h-[85dvh] translate-y-0 overflow-y-auto rounded-b-none pb-[max(1.5rem,env(safe-area-inset-bottom))] sm:top-1/2 sm:bottom-auto sm:-translate-y-1/2 sm:rounded-lg"
             ><DialogHeader><DialogTitle>More</DialogTitle></DialogHeader>
             <div class="grid gap-1">
                 <Link
@@ -130,6 +147,13 @@ function navigate(event: MouseEvent, path: string) {
                         class="size-5"
                         aria-hidden="true"
                     />{{ item.title }}</Link
+                >
+                <Link
+                    :href="logout()"
+                    as="button"
+                    class="flex min-h-12 items-center gap-3 rounded-md px-3 text-left text-sm hover:bg-accent"
+                    @click.capture="handleLogout"
+                    ><LogOut class="size-5" aria-hidden="true" />Log out</Link
                 >
             </div></DialogContent
         ></Dialog

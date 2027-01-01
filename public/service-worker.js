@@ -1,4 +1,4 @@
-const CACHE_NAME = 'xlite-offline-v8';
+const CACHE_NAME = 'xlite-offline-v9';
 const OFFLINE_ASSETS = [
     '/offline.html',
     '/offline-app.html',

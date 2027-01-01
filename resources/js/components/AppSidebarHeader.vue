@@ -2,9 +2,10 @@
 import Breadcrumbs from '@/components/Breadcrumbs.vue';
 import SyncStatus from '@/components/SyncStatus.vue';
 import { router, usePage } from '@inertiajs/vue3';
-import { SidebarTrigger } from '@/components/ui/sidebar';
+import { SidebarTrigger, useSidebar } from '@/components/ui/sidebar';
 import type { BreadcrumbItem } from '@/types';
 const page = usePage();
+const { isMobile } = useSidebar();
 function switchHousehold(event: Event) {
     const select = event.target as HTMLSelectElement;
     const id = select.value;
@@ -31,21 +32,26 @@ withDefaults(
 
 <template>
     <header
-        class="flex h-16 shrink-0 items-center gap-2 border-b border-sidebar-border/70 px-6 transition-[width,height] ease-linear group-has-data-[collapsible=icon]/sidebar-wrapper:h-12 md:px-4"
+        class="sticky top-0 z-30 flex min-h-16 shrink-0 items-center gap-2 border-b border-sidebar-border/70 bg-background/95 px-4 pt-[env(safe-area-inset-top)] backdrop-blur-md transition-[width,height] md:static md:h-16 md:min-h-0 md:pt-0 md:group-has-data-[collapsible=icon]/sidebar-wrapper:h-12"
     >
-        <div class="flex items-center gap-2">
-            <SidebarTrigger class="-ml-1" />
-            <template v-if="breadcrumbs && breadcrumbs.length > 0">
+        <div class="flex shrink-0 items-center gap-2">
+            <SidebarTrigger v-if="!isMobile" class="-ml-1" />
+            <span
+                v-else
+                class="text-base font-bold tracking-tight text-emerald-700"
+                >XLite</span
+            >
+            <template v-if="!isMobile && breadcrumbs && breadcrumbs.length > 0">
                 <Breadcrumbs :breadcrumbs="breadcrumbs" />
             </template>
         </div>
-        <div class="ml-auto flex min-w-0 items-center gap-2">
+        <div class="ml-auto flex min-w-0 items-center justify-end gap-2">
             <select
                 v-if="(page.props.householdChoices ?? []).length > 1"
                 :value="page.props.activeHouseholdId ?? ''"
                 :disabled="!page.props.activeHouseholdId"
                 aria-label="Switch household"
-                class="max-w-28 rounded-md border bg-background px-2 py-2 text-sm sm:max-w-48"
+                class="w-24 min-w-0 rounded-md border bg-background px-2 py-2 text-sm sm:w-48"
                 @change="switchHousehold"
             >
                 <option
