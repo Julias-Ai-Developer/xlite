@@ -4,7 +4,9 @@ namespace App\Http\Controllers;
 
 use App\Models\Expense;
 use App\Models\ExpenseItem;
+use App\Models\Household;
 use App\Support\CurrentHousehold;
+use App\Support\HouseholdPermissions;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -18,18 +20,25 @@ class ExpenseItemController extends Controller
     public function index(Request $request): Response
     {
         $household = CurrentHousehold::get($request);
+        $allowed = HouseholdPermissions::allowedItems($household, $request->user());
 
-        return Inertia::render('ExpenseItems', ['household' => $household, 'items' => $household ? ExpenseItem::where('household_id', $household->id)->orderBy('name')->get(['id', 'name']) : []]);
+        return Inertia::render('ExpenseItems', ['household' => $household, 'items' => $household ? ExpenseItem::where('household_id', $household->id)->when($allowed !== null, fn ($query) => $query->whereIn('id', $allowed))->orderBy('name')->get(['id', 'name']) : []]);
     }
 
     public function store(Request $request): RedirectResponse
     {
         $household = CurrentHousehold::get($request);
         abort_unless($household !== null, 403);
+        abort_unless(HouseholdPermissions::allowedItems($household, $request->user()) === null, 403);
         $data = $request->validate(['name' => ['required', 'string', 'max:255']]);
         $name = trim($data['name']);
         validator(['name' => mb_strtolower($name)], ['name' => [Rule::unique('expense_items', 'name_key')->where('household_id', $household->id)]], ['name.unique' => 'An item with this name already exists.'])->validate();
-        $item = ExpenseItem::create(['household_id' => $household->id, 'name' => $name, 'name_key' => mb_strtolower($name)]);
+        $item = DB::transaction(function () use ($request, $household, $name) {
+            $household = Household::whereKey($household->id)->lockForUpdate()->firstOrFail();
+            abort_unless(HouseholdPermissions::can($household, $request->user(), 'item_create') && HouseholdPermissions::allowedItems($household, $request->user()) === null, 403);
+
+            return ExpenseItem::create(['household_id' => $household->id, 'name' => $name, 'name_key' => mb_strtolower($name)]);
+        });
 
         if ($request->input('return_to') === 'expenses') {
             return back()->with('created_expense_item_id', $item->id);
@@ -42,11 +51,15 @@ class ExpenseItemController extends Controller
     {
         $household = CurrentHousehold::get($request);
         abort_unless($household && $item->household_id === $household->id, 404);
+        abort_unless(HouseholdPermissions::canAccessItem($household, $request->user(), $item->id), 404);
         $data = $request->validate(['name' => ['required', 'string', 'max:255']]);
         $name = trim($data['name']);
         validator(['name' => mb_strtolower($name)], ['name' => [Rule::unique('expense_items', 'name_key')->where('household_id', $household->id)->ignore($item->id)]], ['name.unique' => 'An item with this name already exists.'])->validate();
-        DB::transaction(function () use ($item, $name) {
+        DB::transaction(function () use ($request, $household, $item, $name) {
+            $household = Household::whereKey($household->id)->lockForUpdate()->firstOrFail();
+            abort_unless(HouseholdPermissions::can($household, $request->user(), 'item_edit'), 403);
             $item = ExpenseItem::whereKey($item->id)->lockForUpdate()->firstOrFail();
+            abort_unless(HouseholdPermissions::canAccessItem($household, $request->user(), $item->id), 404);
             $item->update(['name' => $name, 'name_key' => mb_strtolower($name)]);
             Expense::withTrashed()->where('expense_item_id', $item->id)->update(['description' => $name]);
         });
@@ -58,8 +71,12 @@ class ExpenseItemController extends Controller
     {
         $household = CurrentHousehold::get($request);
         abort_unless($household && $item->household_id === $household->id, 404);
-        DB::transaction(function () use ($item, $household) {
+        abort_unless(HouseholdPermissions::canAccessItem($household, $request->user(), $item->id), 404);
+        DB::transaction(function () use ($request, $item, $household) {
+            $household = Household::whereKey($household->id)->lockForUpdate()->firstOrFail();
+            abort_unless(HouseholdPermissions::can($household, $request->user(), 'item_delete'), 403);
             $item = ExpenseItem::where('household_id', $household->id)->whereKey($item->id)->lockForUpdate()->firstOrFail();
+            abort_unless(HouseholdPermissions::canAccessItem($household, $request->user(), $item->id), 404);
             if (Expense::withTrashed()->where('expense_item_id', $item->id)->exists()) {
                 throw ValidationException::withMessages(['item' => 'This item is used by an expense, including expenses in Trash.']);
             }

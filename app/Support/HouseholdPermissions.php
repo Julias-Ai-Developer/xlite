@@ -3,6 +3,7 @@
 namespace App\Support;
 
 use App\Models\Household;
+use App\Models\HouseholdRole;
 use App\Models\User;
 
 class HouseholdPermissions
@@ -42,7 +43,16 @@ class HouseholdPermissions
             return [];
         }
 
-        return $membership->pivot->role === 'owner' ? array_keys(self::MODULES) : self::decodeModules($membership->pivot->modules);
+        if ($membership->pivot->role === 'owner') {
+            return array_keys(self::MODULES);
+        }
+        if ($membership->pivot->household_role_id) {
+            $role = HouseholdRole::where('household_id', $household->id)->find($membership->pivot->household_role_id);
+
+            return $role ? array_values(array_intersect(array_keys(self::MODULES), $role->modules)) : [];
+        }
+
+        return self::decodeModules($membership->pivot->modules);
     }
 
     public static function can(?Household $household, User $user, string $action): bool
@@ -89,6 +99,46 @@ class HouseholdPermissions
             return [];
         }
 
-        return $membership->pivot->role === 'owner' ? self::defaults() : self::decode($membership->pivot->permissions);
+        if ($membership->pivot->role === 'owner') {
+            return self::defaults();
+        }
+        if ($membership->pivot->household_role_id) {
+            $role = HouseholdRole::where('household_id', $household->id)->find($membership->pivot->household_role_id);
+
+            return $role ? array_values(array_intersect(self::defaults(), $role->permissions)) : [];
+        }
+
+        return self::decode($membership->pivot->permissions);
+    }
+
+    /** Null means all items, an empty list means none. */
+    public static function allowedItems(?Household $household, User $user): ?array
+    {
+        if (! $household) {
+            return [];
+        }
+        $membership = $household->users()->whereKey($user->id)->first();
+        if (! $membership) {
+            return [];
+        }
+
+        return self::decodeAllowedItems($membership->pivot->role, $membership->pivot->allowed_item_ids);
+    }
+
+    public static function decodeAllowedItems(string $role, ?string $allowedItemIds): ?array
+    {
+        if ($role === 'owner' || $allowedItemIds === null) {
+            return null;
+        }
+        $ids = json_decode($allowedItemIds, true);
+
+        return is_array($ids) ? array_values(array_filter($ids, fn ($id) => is_int($id) && $id > 0)) : [];
+    }
+
+    public static function canAccessItem(?Household $household, User $user, ?int $itemId): bool
+    {
+        $ids = self::allowedItems($household, $user);
+
+        return $ids === null || ($itemId !== null && in_array($itemId, $ids, true));
     }
 }

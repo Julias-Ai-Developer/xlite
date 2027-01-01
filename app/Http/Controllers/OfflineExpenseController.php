@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\Expense;
 use App\Models\ExpenseItem;
 use App\Models\Household;
+use App\Models\HouseholdRole;
 use App\Support\HouseholdPermissions;
 use App\Support\MoneyAmount;
 use Brick\Money\Currency;
@@ -18,19 +19,32 @@ class OfflineExpenseController extends Controller
     {
         $user = $request->user();
         $memberships = $user->households()->get();
-        $visible = $memberships->filter(fn ($household) => $household->pivot->role === 'owner' || in_array('expenses', HouseholdPermissions::decodeModules($household->pivot->modules), true));
+        $roles = HouseholdRole::whereIn('id', $memberships->pluck('pivot.household_role_id')->filter())->get()->keyBy('id');
+        $access = function ($household) use ($roles) {
+            if ($household->pivot->role === 'owner') {
+                return ['modules' => array_keys(HouseholdPermissions::MODULES), 'permissions' => HouseholdPermissions::defaults()];
+            }
+            if (! $household->pivot->household_role_id) {
+                return ['modules' => HouseholdPermissions::decodeModules($household->pivot->modules), 'permissions' => HouseholdPermissions::decode($household->pivot->permissions)];
+            }
+            $role = $roles->get($household->pivot->household_role_id);
+
+            return $role && $role->household_id === $household->id ? ['modules' => $role->modules, 'permissions' => $role->permissions] : ['modules' => [], 'permissions' => []];
+        };
+        $visible = $memberships->filter(fn ($household) => in_array('expenses', $access($household)['modules'], true));
         $visibleHouseholds = $visible->pluck('id')->values();
-        $eligible = $visible->filter(fn ($household) => $household->pivot->role === 'owner' || in_array('expense_create', HouseholdPermissions::decode($household->pivot->permissions), true));
+        $itemAccess = $visible->mapWithKeys(fn ($household) => [$household->id => HouseholdPermissions::decodeAllowedItems($household->pivot->role, $household->pivot->allowed_item_ids)]);
+        $eligible = $visible->filter(fn ($household) => in_array('expense_create', $access($household)['permissions'], true));
         $items = ExpenseItem::whereIn('household_id', $eligible->pluck('id'))->orderBy('name')->get(['id', 'household_id', 'name'])->groupBy('household_id');
         $households = $eligible->map(fn ($household) => [
             'id' => $household->id,
             'name' => $household->name,
             'currency' => $household->currency,
             'digits' => Currency::of($household->currency)->getDefaultFractionDigits(),
-            'items' => ($items->get($household->id) ?? collect())->map(fn ($item) => ['id' => $item->id, 'name' => $item->name])->values(),
+            'items' => ($items->get($household->id) ?? collect())->filter(fn ($item) => $itemAccess[$household->id] === null || in_array($item->id, $itemAccess[$household->id], true))->map(fn ($item) => ['id' => $item->id, 'name' => $item->name])->values(),
         ])->values();
 
-        return response()->json(['user' => ['id' => $user->id, 'name' => $user->name], 'households' => $households, 'visible_expense_household_ids' => $visibleHouseholds, 'csrf' => csrf_token()])->header('Cache-Control', 'no-store');
+        return response()->json(['user' => ['id' => $user->id, 'name' => $user->name], 'households' => $households, 'visible_expense_household_ids' => $visibleHouseholds, 'item_access' => $itemAccess, 'csrf' => csrf_token()])->header('Cache-Control', 'no-store');
     }
 
     public function store(Request $request): JsonResponse
@@ -52,6 +66,7 @@ class OfflineExpenseController extends Controller
                 return response()->json(['status' => 'synced']);
             }
             abort_unless($household && HouseholdPermissions::can($household, $request->user(), 'expense_create'), 403, 'You no longer have permission to add expenses to this household.');
+            abort_unless(HouseholdPermissions::canAccessItem($household, $request->user(), (int) $data['expense_item_id']), 403, 'You no longer have access to this expense item.');
             abort_unless($household->currency === $data['currency'], 409, 'The household currency changed. Review this entry before recording it again.');
             $item = ExpenseItem::where('household_id', $household->id)->whereKey($data['expense_item_id'])->lockForUpdate()->first();
             abort_unless($item, 422, 'This expense item no longer exists.');

@@ -9,6 +9,7 @@ use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 
 class HouseholdMemberPermissionController extends Controller
 {
@@ -24,6 +25,9 @@ class HouseholdMemberPermissionController extends Controller
             $household = Household::whereKey($household->id)->lockForUpdate()->firstOrFail();
             abort_unless($household->users()->whereKey($request->user()->id)->wherePivot('role', 'owner')->exists(), 403);
             abort_unless($household->users()->whereKey($member->id)->wherePivot('role', 'member')->exists(), 404);
+            if ($household->users()->whereKey($member->id)->first()->pivot->household_role_id !== null) {
+                throw ValidationException::withMessages(['permissions' => 'Edit the assigned role to change permissions.']);
+            }
             $changes = ['permissions' => json_encode(array_values($data['permissions']))];
             if (array_key_exists('modules', $data)) {
                 $changes['modules'] = json_encode(array_values($data['modules']));

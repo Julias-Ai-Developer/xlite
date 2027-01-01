@@ -71,7 +71,7 @@ function remove() {
                 </p>
             </div>
             <Button
-                v-if="page.props.householdPermissions.includes('item_create')"
+                v-if="page.props.householdAllowedItemIds === null && page.props.householdPermissions.includes('item_create')"
                 :disabled="!household"
                 @click="add"
                 ><Plus aria-hidden="true" /> Add item</Button

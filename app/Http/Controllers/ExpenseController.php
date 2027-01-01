@@ -29,6 +29,10 @@ class ExpenseController extends Controller
         $filters['period'] = $filters['period'] ?? (isset($filters['from']) || isset($filters['to']) ? 'custom' : 'month');
         $filters['month'] = $filters['month'] ?? now()->format('Y-m');
         $query = Expense::query()->where('household_id', $household?->id);
+        $allowed = HouseholdPermissions::allowedItems($household, $request->user());
+        if ($allowed !== null) {
+            $query->whereIn('expense_item_id', $allowed);
+        }
         if (! empty($filters['search'])) {
             $term = '%'.str_replace(['%', '_'], ['\\%', '\\_'], $filters['search']).'%';
             $query->where(function ($query) use ($term) {
@@ -66,9 +70,8 @@ class ExpenseController extends Controller
 
         return Inertia::render('Expenses', [
             'household' => $household,
-            'items' => $household ? ExpenseItem::where('household_id', $household->id)->orderBy('name')->get(['id', 'name']) : [],
+            'items' => $household ? ExpenseItem::where('household_id', $household->id)->when($allowed !== null, fn ($query) => $query->whereIn('id', $allowed))->orderBy('name')->get(['id', 'name']) : [],
             'createdExpenseItemId' => $request->session()->get('created_expense_item_id'),
-            'members' => $household ? $household->users()->orderBy('name')->get(['users.id', 'users.name']) : [],
             'expenses' => $expenses,
             'total' => (string) $total,
             'filters' => $filters,
@@ -78,10 +81,11 @@ class ExpenseController extends Controller
     public function trash(Request $request): Response
     {
         $household = CurrentHousehold::get($request);
+        $allowed = HouseholdPermissions::allowedItems($household, $request->user());
 
         return Inertia::render('Trash', [
             'household' => $household,
-            'trashed' => $household ? Expense::onlyTrashed()->where('household_id', $household->id)->with('category:id,name')->orderByDesc('deleted_at')->paginate(20) : null,
+            'trashed' => $household ? Expense::onlyTrashed()->where('household_id', $household->id)->when($allowed !== null, fn ($query) => $query->whereIn('expense_item_id', $allowed))->with('category:id,name')->orderByDesc('deleted_at')->paginate(20) : null,
         ]);
     }
 
@@ -91,6 +95,7 @@ class ExpenseController extends Controller
         abort_unless($household !== null, 403);
         DB::transaction(function () use ($household, $request) {
             $household = Household::whereKey($household->id)->lockForUpdate()->firstOrFail();
+            abort_unless(HouseholdPermissions::can($household, $request->user(), 'expense_create'), 403);
             $data = $this->validateExpense($request, $household);
             $item = $this->resolveExpenseItem($request, $household, $data);
             $data['expense_item_id'] = $item->id;
@@ -106,8 +111,11 @@ class ExpenseController extends Controller
     {
         $household = CurrentHousehold::get($request);
         abort_unless($household && $expense->household_id === $household->id, 404);
+        abort_unless(HouseholdPermissions::canAccessItem($household, $request->user(), $expense->expense_item_id), 404);
         DB::transaction(function () use ($household, $expense, $request) {
             $household = Household::whereKey($household->id)->lockForUpdate()->firstOrFail();
+            abort_unless(HouseholdPermissions::can($household, $request->user(), 'expense_edit'), 403);
+            abort_unless(HouseholdPermissions::canAccessItem($household, $request->user(), $expense->expense_item_id), 404);
             $data = $this->validateExpense($request, $household);
             $item = $this->resolveExpenseItem($request, $household, $data);
             $data['expense_item_id'] = $item->id;
@@ -123,8 +131,12 @@ class ExpenseController extends Controller
     {
         $household = CurrentHousehold::get($request);
         abort_unless($household && $expense->household_id === $household->id, 404);
+        abort_unless(HouseholdPermissions::canAccessItem($household, $request->user(), $expense->expense_item_id), 404);
         DB::transaction(function () use ($request, $expense, $household) {
+            $household = Household::whereKey($household->id)->lockForUpdate()->firstOrFail();
+            abort_unless(HouseholdPermissions::can($household, $request->user(), 'expense_trash'), 403);
             $expense = Expense::where('household_id', $household->id)->whereKey($expense->id)->lockForUpdate()->firstOrFail();
+            abort_unless(HouseholdPermissions::canAccessItem($household, $request->user(), $expense->expense_item_id), 404);
             $expense->delete();
             DB::table('expense_audit_events')->insert(['expense_id' => $expense->id, 'household_id' => $household->id, 'actor_id' => $request->user()->id, 'action' => 'trashed', 'created_at' => now()]);
         });
@@ -137,7 +149,10 @@ class ExpenseController extends Controller
         $household = CurrentHousehold::get($request);
         abort_unless($household !== null, 403);
         DB::transaction(function () use ($request, $expense, $household) {
+            $household = Household::whereKey($household->id)->lockForUpdate()->firstOrFail();
+            abort_unless(HouseholdPermissions::can($household, $request->user(), 'expense_restore'), 403);
             $item = Expense::onlyTrashed()->where('household_id', $household->id)->whereKey($expense)->lockForUpdate()->firstOrFail();
+            abort_unless(HouseholdPermissions::canAccessItem($household, $request->user(), $item->expense_item_id), 404);
             $item->restore();
             DB::table('expense_audit_events')->insert(['expense_id' => $item->id, 'household_id' => $household->id, 'actor_id' => $request->user()->id, 'action' => 'restored', 'created_at' => now()]);
         });
@@ -188,6 +203,8 @@ class ExpenseController extends Controller
     private function resolveExpenseItem(Request $request, Household $household, array $data): ExpenseItem
     {
         if (! empty($data['expense_item_id'])) {
+            abort_unless(HouseholdPermissions::canAccessItem($household, $request->user(), (int) $data['expense_item_id']), 404);
+
             return ExpenseItem::where('household_id', $household->id)
                 ->whereKey($data['expense_item_id'])
                 ->lockForUpdate()
@@ -208,8 +225,12 @@ class ExpenseController extends Controller
             ->first();
 
         if ($item) {
+            abort_unless(HouseholdPermissions::canAccessItem($household, $request->user(), $item->id), 404);
+
             return $item;
         }
+
+        abort_unless(HouseholdPermissions::allowedItems($household, $request->user()) === null, 403, 'Ask the owner to add this item.');
 
         abort_unless(
             HouseholdPermissions::can($household, $request->user(), 'item_create'),

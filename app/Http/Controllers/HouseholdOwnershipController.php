@@ -20,10 +20,10 @@ class HouseholdOwnershipController extends Controller
             if ((int) $data['user_id'] === $request->user()->id || ! $household->users()->whereKey($data['user_id'])->wherePivot('role', 'member')->exists()) {
                 throw ValidationException::withMessages(['user_id' => 'Choose an existing member of this household.']);
             }
-            $household->users()->updateExistingPivot($request->user()->id, ['role' => 'member', 'permissions' => json_encode(HouseholdPermissions::defaults()), 'modules' => json_encode(array_keys(HouseholdPermissions::MODULES))]);
+            $household->users()->updateExistingPivot($request->user()->id, ['role' => 'member', 'permissions' => json_encode(HouseholdPermissions::defaults()), 'modules' => json_encode(array_keys(HouseholdPermissions::MODULES)), 'household_role_id' => null, 'allowed_item_ids' => null]);
             $household->users()->updateExistingPivot($data['user_id'], ['role' => 'owner']);
         });
 
-        return to_route('household.settings');
+        return to_route($request->input('return_to') === 'people' ? 'dashboard' : 'household.settings');
     }
 }

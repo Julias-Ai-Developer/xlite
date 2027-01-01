@@ -6,7 +6,7 @@ use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
-#[Fillable(['household_id', 'created_by', 'token_hash', 'expires_at'])]
+#[Fillable(['household_id', 'created_by', 'token_hash', 'expires_at', 'household_role_id', 'allowed_item_ids'])]
 class HouseholdInvitation extends Model
 {
     protected function casts(): array

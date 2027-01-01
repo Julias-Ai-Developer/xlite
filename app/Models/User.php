@@ -34,7 +34,7 @@ class User extends Authenticatable
     /** @return BelongsToMany<Household, $this, HouseholdMembership> */
     public function households(): BelongsToMany
     {
-        return $this->belongsToMany(Household::class)->using(HouseholdMembership::class)->withPivot('role', 'permissions', 'modules')->withTimestamps();
+        return $this->belongsToMany(Household::class)->using(HouseholdMembership::class)->withPivot('role', 'permissions', 'modules', 'household_role_id', 'allowed_item_ids')->withTimestamps();
     }
 
     /**

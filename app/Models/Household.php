@@ -12,6 +12,6 @@ class Household extends Model
     /** @return BelongsToMany<User, $this, HouseholdMembership> */
     public function users(): BelongsToMany
     {
-        return $this->belongsToMany(User::class)->using(HouseholdMembership::class)->withPivot('role', 'permissions', 'modules')->withTimestamps();
+        return $this->belongsToMany(User::class)->using(HouseholdMembership::class)->withPivot('role', 'permissions', 'modules', 'household_role_id', 'allowed_item_ids')->withTimestamps();
     }
 }

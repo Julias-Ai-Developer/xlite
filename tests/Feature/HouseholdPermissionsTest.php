@@ -96,7 +96,7 @@ test('only an owner can change permissions for a member of the same household', 
     $this->put($url, ['permissions' => ['expense_create']])->assertRedirect(route('household.settings'));
     $stored = DB::table('household_user')->where('household_id', $home->id)->where('user_id', $member->id)->value('permissions');
     expect(json_decode($stored, true))->toBe(['expense_create']);
-    $this->get(route('household.settings'))->assertInertia(fn (Assert $page) => $page->has('members', 2)->where("memberPermissions.{$member->id}", ['expense_create']));
+    $this->get(route('people.index'))->assertInertia(fn (Assert $page) => $page->has('members', 2));
 });
 
 test('server enforces each member permission while still allowing household viewing', function () {

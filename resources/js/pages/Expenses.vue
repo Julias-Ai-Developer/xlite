@@ -134,6 +134,9 @@ function updateConnection() {
 function markDisconnected() {
     offline.value = true;
 }
+function accessChanged(event: Event) {
+    if ((event as CustomEvent<number>).detail === props.household?.id && navigator.onLine) window.location.reload();
+}
 async function prepareOfflinePage() {
     if (
         !navigator.onLine ||
@@ -189,7 +192,7 @@ async function prepareOfflinePage() {
             styles,
         });
         await navigator.serviceWorker.ready;
-        const cache = await caches.open('xlite-offline-v6');
+        const cache = await caches.open('xlite-offline-v7');
         await cache.addAll([...new Set([...scripts, ...styles, ...resources])]);
         if (
             page.component === 'Expenses' &&
@@ -209,6 +212,7 @@ onMounted(() => {
     window.addEventListener('offline', updateConnection);
     window.addEventListener('xlite-connection-failed', markDisconnected);
     window.addEventListener('xlite-connection-restored', updateConnection);
+    window.addEventListener('xlite-access-changed', accessChanged);
     void prepareOfflinePage();
 });
 onUnmounted(() => {
@@ -218,11 +222,13 @@ onUnmounted(() => {
     window.removeEventListener('offline', updateConnection);
     window.removeEventListener('xlite-connection-failed', markDisconnected);
     window.removeEventListener('xlite-connection-restored', updateConnection);
+    window.removeEventListener('xlite-access-changed', accessChanged);
 });
 const expenseOpen = ref(false);
 const canCreateItem = computed(
     () =>
         !offline.value &&
+        page.props.householdAllowedItemIds === null &&
         page.props.householdPermissions.includes('item_create'),
 );
 const editing = ref<number | null>(null);

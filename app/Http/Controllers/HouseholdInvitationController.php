@@ -4,11 +4,13 @@ namespace App\Http\Controllers;
 
 use App\Models\Household;
 use App\Models\HouseholdInvitation;
+use App\Support\HouseholdLanding;
 use App\Support\HouseholdPermissions;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
+use Illuminate\Validation\Rule;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -16,8 +18,14 @@ class HouseholdInvitationController extends Controller
 {
     public function store(Request $request, Household $household): RedirectResponse
     {
+        $this->authorizeOwner($request, $household);
+        $data = $request->validate([
+            'household_role_id' => ['nullable', 'integer', Rule::exists('household_roles', 'id')->where('household_id', $household->id)],
+            'allowed_item_ids' => ['nullable', 'array'],
+            'allowed_item_ids.*' => ['integer', 'distinct', Rule::exists('expense_items', 'id')->where('household_id', $household->id)],
+        ]);
         $token = Str::random(64);
-        DB::transaction(function () use ($request, $household, $token) {
+        DB::transaction(function () use ($request, $household, $token, $data) {
             Household::whereKey($household->id)->lockForUpdate()->firstOrFail();
             $this->authorizeOwner($request, $household);
             HouseholdInvitation::create([
@@ -25,11 +33,13 @@ class HouseholdInvitationController extends Controller
                 'created_by' => $request->user()->id,
                 'token_hash' => hash('sha256', $token),
                 'expires_at' => now()->addDays(7),
+                'household_role_id' => $data['household_role_id'] ?? null,
+                'allowed_item_ids' => isset($data['allowed_item_ids']) ? json_encode(array_map('intval', $data['allowed_item_ids'])) : null,
             ]);
         });
         $request->session()->flash('invitation_link', route('invitations.show', $token));
 
-        return to_route('household.settings');
+        return to_route($request->input('return_to') === 'people' ? 'people.index' : 'household.settings');
     }
 
     public function revoke(Request $request, Household $household, HouseholdInvitation $invitation): RedirectResponse
@@ -44,7 +54,7 @@ class HouseholdInvitationController extends Controller
             }
         });
 
-        return to_route('household.settings');
+        return to_route($request->input('return_to') === 'people' ? 'people.index' : 'household.settings');
     }
 
     public function show(Request $request, string $token): Response
@@ -77,7 +87,7 @@ class HouseholdInvitationController extends Controller
             if ($household->users()->whereKey($request->user()->id)->exists()) {
                 return false;
             }
-            $household->users()->attach($request->user()->id, ['role' => 'member', 'permissions' => json_encode(HouseholdPermissions::defaults()), 'modules' => json_encode(HouseholdPermissions::newMemberModules())]);
+            $household->users()->attach($request->user()->id, ['role' => 'member', 'permissions' => json_encode(HouseholdPermissions::defaults()), 'modules' => json_encode(HouseholdPermissions::newMemberModules()), 'household_role_id' => $invitation->household_role_id, 'allowed_item_ids' => $invitation->allowed_item_ids]);
             $invitation->forceFill(['used_at' => now()])->save();
             $request->session()->put('household_id', $household->id);
 
@@ -87,7 +97,7 @@ class HouseholdInvitationController extends Controller
             return to_route('invitations.show', $token)->withErrors(['invitation' => 'This invitation is unavailable, or you already belong to this household.']);
         }
 
-        return to_route('dashboard');
+        return to_route(HouseholdLanding::route($request));
     }
 
     private function authorizeOwner(Request $request, Household $household): void

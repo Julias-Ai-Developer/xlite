@@ -10,6 +10,7 @@ import {
     Trash2,
     Settings,
     ShieldCheck,
+    UsersRound,
 } from '@lucide/vue';
 import {
     Dialog,
@@ -62,6 +63,7 @@ const moreItems = computed(() => {
             href: '/admin/households',
             icon: ShieldCheck,
         });
+    if (page.props.isHouseholdOwner) items.push({ title: 'People & permissions', href: '/people', icon: UsersRound });
     return items;
 });
 function navigate(event: MouseEvent, path: string) {

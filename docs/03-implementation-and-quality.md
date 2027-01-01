@@ -18,7 +18,7 @@ Keep the existing starter-kit structure and conventions. Adapt pages under `reso
 ## Acceptance criteria
 
 - The owner can generate an invitation link; an authenticated recipient can accept a valid link and join the intended household. Non-owners cannot generate links; if revocation is adopted, they cannot revoke them either.
-- The household owner chooses each member’s visible modules and permitted actions. New members see Dashboard, Expenses and Expense Items by default; existing members retain their current access. Only the owner can manage members or permanently delete expenses.
+- The household owner manages reusable roles, invitations, and per-person item scope in People & permissions. Each role sets modules and actions; each person separately gets all or selected expense items. Existing members retain their current access. Only the owner can manage people or permanently delete expenses.
 - An authenticated authorized member can create and edit a valid expense; invalid inputs produce useful errors without losing entries.
 - Lists, search, dashboard totals and item-name breakdowns include only active expenses for the selected authorized household.
 - Moving an expense to trash preserves its fields; it appears in Trash and disappears from ordinary views and totals.

@@ -8,6 +8,7 @@ import {
     ShieldCheck,
     Tags,
     Trash2,
+    UsersRound,
 } from '@lucide/vue';
 import AppLogo from '@/components/AppLogo.vue';
 import NavMain from '@/components/NavMain.vue';
@@ -57,6 +58,7 @@ const visibleNavItems = computed(() => {
             href: '/admin/households',
             icon: ShieldCheck,
         });
+    if (page.props.isHouseholdOwner) items.push({ title: 'People & permissions', href: '/people', icon: UsersRound });
     return items;
 });
 </script>

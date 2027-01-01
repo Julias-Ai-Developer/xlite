@@ -8,6 +8,7 @@ use App\Models\Household;
 use App\Support\CurrencyCatalog;
 use App\Support\CurrencyConversion;
 use App\Support\CurrentHousehold;
+use App\Support\HouseholdPermissions;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -21,10 +22,11 @@ class CurrencyController extends Controller
     public function edit(Request $request): Response
     {
         $household = CurrentHousehold::get($request);
+        $allowed = HouseholdPermissions::allowedItems($household, $request->user());
 
         return Inertia::render('settings/Currency', [
             'household' => $household,
-            'expenseCount' => $household ? Expense::withTrashed()->where('household_id', $household->id)->count() : 0,
+            'expenseCount' => $household ? Expense::withTrashed()->where('household_id', $household->id)->when($allowed !== null, fn ($query) => $query->whereIn('expense_item_id', $allowed))->count() : 0,
         ]);
     }
 

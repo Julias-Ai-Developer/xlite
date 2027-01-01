@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\Expense;
 use App\Support\CurrentHousehold;
+use App\Support\HouseholdPermissions;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
@@ -34,6 +35,10 @@ class DashboardController extends Controller
         $current = CurrentHousehold::get($request);
         $households = $request->user()->households()->orderBy('name')->get(['households.id', 'households.name', 'households.currency']);
         $query = Expense::query()->where('expenses.household_id', $current?->id)->whereBetween('expense_date', [$from, $to]);
+        $allowed = HouseholdPermissions::allowedItems($current, $request->user());
+        if ($allowed !== null) {
+            $query->whereIn('expenses.expense_item_id', $allowed);
+        }
         $itemName = "COALESCE(NULLIF(TRIM(expenses.description), ''), categories.name, 'Unnamed expense')";
         $spendingRows = (clone $query)->toBase()->leftJoin('categories', 'categories.id', '=', 'expenses.category_id')
             ->selectRaw("$itemName as item_name, expenses.amount");
