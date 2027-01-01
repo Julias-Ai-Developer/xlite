@@ -346,3 +346,71 @@ void test('offline shell starts the saved Expenses app only for the matching acc
     assert.equal(differentAccount.nodes.length, 0);
     assert.equal(differentAccount.unavailable.hidden, false);
 });
+
+void test('reconnecting invalidates an offline snapshot containing newly restricted items', async () => {
+    const data = new Map([
+        ['xlite-offline-context', JSON.stringify({ user: { id: 1 } })],
+        [
+            'xlite-offline-page',
+            JSON.stringify({
+                page: {
+                    props: {
+                        household: { id: 4 },
+                        items: [{ id: 5 }, { id: 6 }],
+                        expenses: { data: [] },
+                    },
+                },
+            }),
+        ],
+    ]);
+    const events = [];
+    const storage = {
+        get length() {
+            return data.size;
+        },
+        key: (index) => [...data.keys()][index] ?? null,
+        getItem: (key) => data.get(key) ?? null,
+        setItem: (key, value) => data.set(key, value),
+        removeItem: (key) => data.delete(key),
+    };
+    class LocalEvent {
+        constructor(type, options = {}) {
+            this.type = type;
+            this.detail = options.detail;
+        }
+    }
+    runInNewContext(await readFile('public/offline-expenses.js', 'utf8'), {
+        localStorage: storage,
+        window: {
+            addEventListener() {},
+            setInterval() {},
+            dispatchEvent: (event) => events.push(event),
+        },
+        navigator: { onLine: true },
+        document: {
+            getElementById: () => null,
+            documentElement: { dataset: {} },
+        },
+        Event: LocalEvent,
+        CustomEvent: LocalEvent,
+        fetch: async () =>
+            new Response(
+                JSON.stringify({
+                    user: { id: 1 },
+                    households: [],
+                    visible_expense_household_ids: [4],
+                    item_access: { 4: [5] },
+                    csrf: 'token',
+                }),
+                { headers: { 'content-type': 'application/json' } },
+            ),
+    });
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    assert.equal(storage.getItem('xlite-offline-page'), null);
+    assert.ok(
+        events.some(
+            (event) =>
+                event.type === 'xlite-access-changed' && event.detail === 4,
+        ),
+    );
+});

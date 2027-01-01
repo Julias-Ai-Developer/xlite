@@ -112,7 +112,11 @@ function updatePending() {
                 ) as PendingExpense | null;
                 if (
                     entry?.user_id === userId &&
-                    entry.household_id === props.household?.id
+                    entry.household_id === props.household?.id &&
+                    (page.props.householdAllowedItemIds === null ||
+                        (page.props.householdAllowedItemIds ?? []).includes(
+                            entry.expense_item_id,
+                        ))
                 )
                     found.push(entry);
             } catch {
@@ -135,7 +139,11 @@ function markDisconnected() {
     offline.value = true;
 }
 function accessChanged(event: Event) {
-    if ((event as CustomEvent<number>).detail === props.household?.id && navigator.onLine) window.location.reload();
+    if (
+        (event as CustomEvent<number>).detail === props.household?.id &&
+        navigator.onLine
+    )
+        window.location.reload();
 }
 async function prepareOfflinePage() {
     if (
@@ -192,7 +200,7 @@ async function prepareOfflinePage() {
             styles,
         });
         await navigator.serviceWorker.ready;
-        const cache = await caches.open('xlite-offline-v7');
+        const cache = await caches.open('xlite-offline-v8');
         await cache.addAll([...new Set([...scripts, ...styles, ...resources])]);
         if (
             page.component === 'Expenses' &&

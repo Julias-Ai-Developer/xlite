@@ -70,7 +70,7 @@ class HouseholdPeopleController extends Controller
     {
         $this->owner($request, $household);
         $data = $request->validate([
-            'household_role_id' => ['nullable', 'integer', Rule::exists('household_roles', 'id')->where('household_id', $household->id)],
+            'household_role_id' => ['present', 'nullable', 'integer', Rule::exists('household_roles', 'id')->where('household_id', $household->id)],
             'allowed_item_ids' => ['present', 'nullable', 'array'],
             'allowed_item_ids.*' => ['integer', 'distinct', Rule::exists('expense_items', 'id')->where('household_id', $household->id)],
         ]);

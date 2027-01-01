@@ -16,12 +16,24 @@ function updatePending() {
     let count = 0;
     let errors = false;
     try {
+        const context = JSON.parse(
+            localStorage.getItem('xlite-offline-context') ?? 'null',
+        );
         for (let index = 0; index < localStorage.length; index++) {
             const key = localStorage.key(index);
             if (!key?.startsWith('xlite-offline-entry:')) continue;
             try {
                 const entry = JSON.parse(localStorage.getItem(key) ?? 'null');
-                if (entry?.user_id === page.props.auth.user?.id) {
+                const currentScope =
+                    entry?.household_id === page.props.activeHouseholdId
+                        ? page.props.householdAllowedItemIds
+                        : context?.item_access?.[String(entry?.household_id)];
+                if (
+                    entry?.user_id === page.props.auth.user?.id &&
+                    (currentScope === null ||
+                        (Array.isArray(currentScope) &&
+                            currentScope.includes(entry.expense_item_id)))
+                ) {
                     count++;
                     errors ||= Boolean(entry.error);
                 }
@@ -32,7 +44,8 @@ function updatePending() {
         pending.value = count;
         needsAttention.value = errors;
     } catch {
-        /* The sync button remains available if storage is unavailable. */
+        pending.value = 0;
+        needsAttention.value = false;
     }
 }
 function updateOnline() {

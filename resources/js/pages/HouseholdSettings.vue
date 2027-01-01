@@ -125,6 +125,5 @@ defineOptions({
                 join another household by invitation.
             </p>
         </section>
-
     </main>
 </template>

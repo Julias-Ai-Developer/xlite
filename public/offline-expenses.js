@@ -63,14 +63,35 @@
                 ) {
                     localStorage.removeItem('xlite-offline-page');
                     accessChanged = true;
-                }
-                else if (snapshot && current.item_access) {
-                    const allowed = current.item_access[String(snapshot.page?.props?.household?.id)];
+                } else if (snapshot && current.item_access) {
+                    const allowed =
+                        current.item_access[
+                            String(snapshot.page?.props?.household?.id)
+                        ];
                     const shownItems = snapshot.page?.props?.items ?? [];
-                    const entries = (snapshot.page?.props?.expenses?.data ?? []).flatMap((group) => group.entries ?? []);
-                    if (Array.isArray(allowed) && (shownItems.some((item) => !allowed.includes(item.id)) || entries.some((entry) => !allowed.includes(entry.expense_item_id)))) { localStorage.removeItem('xlite-offline-page'); accessChanged = true; }
+                    const entries = (
+                        snapshot.page?.props?.expenses?.data ?? []
+                    ).flatMap((group) => group.entries ?? []);
+                    if (
+                        Array.isArray(allowed) &&
+                        (shownItems.some(
+                            (item) => !allowed.includes(item.id),
+                        ) ||
+                            entries.some(
+                                (entry) =>
+                                    !allowed.includes(entry.expense_item_id),
+                            ))
+                    ) {
+                        localStorage.removeItem('xlite-offline-page');
+                        accessChanged = true;
+                    }
                 }
-                if (accessChanged) window.dispatchEvent(new CustomEvent('xlite-access-changed', { detail: snapshot.page?.props?.household?.id }));
+                if (accessChanged)
+                    window.dispatchEvent(
+                        new CustomEvent('xlite-access-changed', {
+                            detail: snapshot.page?.props?.household?.id,
+                        }),
+                    );
             } catch {
                 /* Keep unreadable local data untouched. */
             }

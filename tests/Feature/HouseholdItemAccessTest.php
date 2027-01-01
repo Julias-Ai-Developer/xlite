@@ -40,8 +40,10 @@ test('item access filters dashboard, history, items, trash and offline context',
     $this->delete(route('expenses.destroy', $foodExpense))->assertNotFound();
     $this->post(route('expenses.restore', $trashed->id))->assertNotFound();
     $payload = ['amount' => '100', 'expense_date' => now()->toDateString(), 'expense_item_id' => $food->id];
-    $this->post(route('expenses.store'), $payload)->assertNotFound();
-    $this->put(route('expenses.update', $rentExpense), $payload)->assertNotFound();
+    $this->post(route('expenses.store'), $payload)->assertSessionHasErrors('expense_item_id');
+    $this->put(route('expenses.update', $rentExpense), $payload)->assertSessionHasErrors('expense_item_id');
+    $this->post(route('expenses.store'), ['amount' => '100', 'expense_date' => now()->toDateString(), 'expense_item_name' => 'Food'])->assertNotFound();
+    $this->post(route('expenses.store'), ['amount' => '100', 'expense_date' => now()->toDateString(), 'expense_item_name' => 'Unknown'])->assertNotFound();
     $this->postJson('/offline-expenses', [...$payload, 'id' => 'a2e49d85-09e4-4e22-8e4f-c3ec78e17900', 'user_id' => $member->id, 'household_id' => $home->id, 'currency' => 'UGX'])->assertForbidden();
 });
 
@@ -53,21 +55,24 @@ test('roles are household scoped, reusable and only the owner may manage them', 
     $foreign = HouseholdRole::create(['household_id' => $otherHome->id, 'name' => 'Other', 'modules' => [], 'permissions' => []]);
     $url = route('households.people.update', [$home, $member]);
     $this->actingAs($member)->put($url, ['household_role_id' => $role->id, 'allowed_item_ids' => null])->assertForbidden();
+    $this->actingAs($owner)->put($url, ['allowed_item_ids' => [$rent->id]])->assertSessionHasErrors('household_role_id');
     $this->actingAs($owner)->put($url, ['household_role_id' => $foreign->id, 'allowed_item_ids' => null])->assertSessionHasErrors('household_role_id');
     $this->put($url, ['household_role_id' => $role->id, 'allowed_item_ids' => [$food->id]])->assertRedirect(route('people.index'));
     $this->put(route('households.roles.update', [$home, $role]), ['name' => 'Viewer', 'modules' => ['expenses'], 'permissions' => []])->assertRedirect();
     $this->actingAs($member)->withSession(['household_id' => $home->id])->get(route('dashboard'))->assertForbidden();
     $this->post(route('expenses.store'), [])->assertForbidden();
     $this->get(route('expenses.index'))->assertInertia(fn (Assert $page) => $page->has('items', 1)->where('items.0.name', 'Food'));
+    $this->getJson('/offline-expenses/context')->assertOk()->assertJsonCount(0, 'households');
 });
 
 test('invitation binds selected role and item access before acceptance', function () {
     [$owner, $member, $home, $rent, $food, $role] = restrictedFixture();
     $newMember = User::factory()->create();
+    $role->update(['modules' => ['expenses']]);
     $this->actingAs($owner)->withSession(['household_id' => $home->id])->post(route('invitations.store', $home), ['household_role_id' => $role->id, 'allowed_item_ids' => [$rent->id], 'return_to' => 'people'])->assertRedirect(route('people.index'));
     $url = session('invitation_link');
     $token = basename(parse_url($url, PHP_URL_PATH));
-    $this->actingAs($newMember)->post(route('invitations.accept', $token))->assertRedirect();
+    $this->actingAs($newMember)->post(route('invitations.accept', $token))->assertRedirect(route('expenses.index'));
     $membership = $home->users()->whereKey($newMember->id)->firstOrFail()->pivot;
     expect((int) $membership->household_role_id)->toBe($role->id)->and(json_decode($membership->allowed_item_ids, true))->toBe([$rent->id]);
     $this->get(route('expenses.index'))->assertInertia(fn (Assert $page) => $page->where('total', '1000')->has('items', 1));

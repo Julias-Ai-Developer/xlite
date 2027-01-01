@@ -115,12 +115,13 @@ class ExpenseController extends Controller
         DB::transaction(function () use ($household, $expense, $request) {
             $household = Household::whereKey($household->id)->lockForUpdate()->firstOrFail();
             abort_unless(HouseholdPermissions::can($household, $request->user(), 'expense_edit'), 403);
+            $expense = Expense::where('household_id', $household->id)->whereKey($expense->id)->lockForUpdate()->firstOrFail();
             abort_unless(HouseholdPermissions::canAccessItem($household, $request->user(), $expense->expense_item_id), 404);
             $data = $this->validateExpense($request, $household);
             $item = $this->resolveExpenseItem($request, $household, $data);
             $data['expense_item_id'] = $item->id;
             unset($data['expense_item_name']);
-            Expense::where('household_id', $household->id)->whereKey($expense->id)->lockForUpdate()->firstOrFail()->update([...$data, 'description' => $item->name]);
+            $expense->update([...$data, 'description' => $item->name]);
 
         });
 
@@ -179,6 +180,7 @@ class ExpenseController extends Controller
     /** @return array<string, mixed> */
     private function validateExpense(Request $request, Household $household): array
     {
+        $allowed = HouseholdPermissions::allowedItems($household, $request->user());
         $data = $request->validate([
             'amount' => ['required', 'string', function (string $attribute, mixed $value, \Closure $fail) use ($household) {
                 if (! is_string($value) || MoneyAmount::toMinor($value, $household->currency) === null) {
@@ -187,7 +189,7 @@ class ExpenseController extends Controller
                 }
             }],
             'expense_date' => ['required', 'date_format:Y-m-d'],
-            'expense_item_id' => ['nullable', 'integer', 'required_without:expense_item_name', Rule::exists('expense_items', 'id')->where('household_id', $household->id)],
+            'expense_item_id' => ['nullable', 'integer', 'required_without:expense_item_name', Rule::exists('expense_items', 'id')->where('household_id', $household->id)->where(fn ($query) => $allowed === null ? $query : $query->whereIn('id', $allowed))],
             'expense_item_name' => ['nullable', 'string', 'max:255', 'required_without:expense_item_id'],
             'notes' => ['nullable', 'string', 'max:5000'],
         ], [
@@ -219,8 +221,10 @@ class ExpenseController extends Controller
         }
 
         $nameKey = mb_strtolower($name);
+        $allowed = HouseholdPermissions::allowedItems($household, $request->user());
         $item = ExpenseItem::where('household_id', $household->id)
             ->where('name_key', $nameKey)
+            ->when($allowed !== null, fn ($query) => $query->whereIn('id', $allowed))
             ->lockForUpdate()
             ->first();
 
@@ -230,7 +234,7 @@ class ExpenseController extends Controller
             return $item;
         }
 
-        abort_unless(HouseholdPermissions::allowedItems($household, $request->user()) === null, 403, 'Ask the owner to add this item.');
+        abort_unless($allowed === null, 404);
 
         abort_unless(
             HouseholdPermissions::can($household, $request->user(), 'item_create'),

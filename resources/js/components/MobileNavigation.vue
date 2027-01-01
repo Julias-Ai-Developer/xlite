@@ -63,7 +63,12 @@ const moreItems = computed(() => {
             href: '/admin/households',
             icon: ShieldCheck,
         });
-    if (page.props.isHouseholdOwner) items.push({ title: 'People & permissions', href: '/people', icon: UsersRound });
+    if (page.props.isHouseholdOwner)
+        items.push({
+            title: 'People & permissions',
+            href: '/people',
+            icon: UsersRound,
+        });
     return items;
 });
 function navigate(event: MouseEvent, path: string) {
