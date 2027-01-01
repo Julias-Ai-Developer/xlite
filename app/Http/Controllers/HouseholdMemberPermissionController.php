@@ -17,12 +17,18 @@ class HouseholdMemberPermissionController extends Controller
         $data = $request->validate([
             'permissions' => ['present', 'array'],
             'permissions.*' => ['required', 'string', 'distinct', Rule::in(HouseholdPermissions::defaults())],
+            'modules' => ['sometimes', 'array'],
+            'modules.*' => ['required', 'string', 'distinct', Rule::in(array_keys(HouseholdPermissions::MODULES))],
         ]);
         DB::transaction(function () use ($request, $household, $member, $data) {
             $household = Household::whereKey($household->id)->lockForUpdate()->firstOrFail();
             abort_unless($household->users()->whereKey($request->user()->id)->wherePivot('role', 'owner')->exists(), 403);
             abort_unless($household->users()->whereKey($member->id)->wherePivot('role', 'member')->exists(), 404);
-            $household->users()->updateExistingPivot($member->id, ['permissions' => json_encode(array_values($data['permissions']))]);
+            $changes = ['permissions' => json_encode(array_values($data['permissions']))];
+            if (array_key_exists('modules', $data)) {
+                $changes['modules'] = json_encode(array_values($data['modules']));
+            }
+            $household->users()->updateExistingPivot($member->id, $changes);
         });
 
         return to_route('household.settings');

@@ -49,6 +49,21 @@
             const old = context();
             if (old && old.user.id !== current.user.id)
                 localStorage.removeItem('xlite-offline-page');
+            try {
+                const snapshot = JSON.parse(
+                    localStorage.getItem('xlite-offline-page') || 'null',
+                );
+                if (
+                    snapshot &&
+                    Array.isArray(current.visible_expense_household_ids) &&
+                    !current.visible_expense_household_ids.includes(
+                        snapshot.page?.props?.household?.id,
+                    )
+                )
+                    localStorage.removeItem('xlite-offline-page');
+            } catch {
+                /* Keep unreadable local data untouched. */
+            }
             localStorage.setItem(contextKey, JSON.stringify(saved));
             for (const entry of entries(current.user.id)) {
                 let result;

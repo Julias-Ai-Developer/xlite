@@ -45,7 +45,18 @@ class HandleInertiaRequests extends Middleware
                 'user' => $request->user(),
             ],
             'currencies' => fn () => CurrencyCatalog::all(),
-            'householdPermissions' => fn () => $request->user() ? HouseholdPermissions::forMember(CurrentHousehold::get($request), $request->user()) : [],
+            'householdPermissions' => function () use ($request) {
+                if (! $request->user()) {
+                    return [];
+                }
+                $household = CurrentHousehold::get($request);
+                $modules = HouseholdPermissions::modulesForMember($household, $request->user());
+
+                return array_values(array_filter(HouseholdPermissions::forMember($household, $request->user()), fn ($action) => in_array(HouseholdPermissions::ACTION_MODULES[$action] ?? '', $modules, true)));
+            },
+            'householdModules' => fn () => $request->user() ? HouseholdPermissions::modulesForMember(CurrentHousehold::get($request), $request->user()) : [],
+            'householdChoices' => fn () => $request->user()?->households()->orderBy('name')->get(['households.id', 'households.name']) ?? [],
+            'activeHouseholdId' => fn () => $request->user() ? CurrentHousehold::get($request)?->id : null,
             'hasHousehold' => fn () => $request->user()?->households()->exists() ?? false,
             'sidebarOpen' => ! $request->hasCookie('sidebar_state') || $request->cookie('sidebar_state') === 'true',
         ];

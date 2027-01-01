@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { Link } from '@inertiajs/vue3';
+import { Link, usePage } from '@inertiajs/vue3';
+import { computed } from 'vue';
 import Heading from '@/components/Heading.vue';
 import { Button } from '@/components/ui/button';
 import { Separator } from '@/components/ui/separator';
@@ -10,15 +11,21 @@ import { edit as editProfile } from '@/routes/profile';
 import { edit as editSecurity } from '@/routes/security';
 import type { NavItem } from '@/types';
 
-const sidebarNavItems: NavItem[] = [
+const page = usePage();
+const sidebarNavItems = computed<NavItem[]>(() => [
     {
         title: 'Profile',
         href: editProfile(),
     },
-    {
-        title: 'Currency',
-        href: '/settings/currency',
-    },
+    ...(!page.props.hasHousehold ||
+    (page.props.householdModules ?? []).includes('household')
+        ? [
+              {
+                  title: 'Currency',
+                  href: '/settings/currency',
+              },
+          ]
+        : []),
     {
         title: 'Multiple households',
         href: '/settings/multiple-households',
@@ -31,7 +38,7 @@ const sidebarNavItems: NavItem[] = [
         title: 'Appearance',
         href: editAppearance(),
     },
-];
+]);
 
 const { isCurrentOrParentUrl } = useCurrentUrl();
 </script>

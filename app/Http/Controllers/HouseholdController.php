@@ -4,6 +4,8 @@ namespace App\Http\Controllers;
 
 use App\Models\Household;
 use App\Models\User;
+use App\Support\HouseholdLanding;
+use App\Support\HouseholdPermissions;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -40,6 +42,11 @@ class HouseholdController extends Controller
         abort_unless($request->user()->households()->whereKey($household->id)->exists(), 403);
         $request->session()->put('household_id', $household->id);
 
-        return to_route($request->input('return_to') === 'settings' ? 'household.settings' : 'dashboard');
+        $modules = HouseholdPermissions::modulesForMember($household, $request->user());
+        if ($request->input('return_to') === 'settings' && in_array('household', $modules, true)) {
+            return to_route('household.settings');
+        }
+
+        return to_route(HouseholdLanding::route($request));
     }
 }

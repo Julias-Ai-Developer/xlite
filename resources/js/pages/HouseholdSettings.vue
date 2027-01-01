@@ -28,16 +28,33 @@ const props = defineProps<{
     invitations: Invitation[];
     invitationLink: string | null;
     permissionOptions: Record<string, string>;
+    moduleOptions: Record<string, string>;
     memberPermissions: Record<string, string[]>;
+    memberModules: Record<string, string[]>;
 }>();
 const form = useForm({ name: '' });
 const inviteForm = useForm({});
 const permissionMember = ref<Member | null>(null);
-const permissionForm = useForm<{ permissions: string[] }>({ permissions: [] });
+const permissionForm = useForm<{ permissions: string[]; modules: string[] }>({
+    permissions: [],
+    modules: [],
+});
+const actionModules: Record<string, string> = {
+    expense_create: 'expenses',
+    expense_edit: 'expenses',
+    expense_trash: 'expenses',
+    expense_restore: 'trash',
+    item_create: 'items',
+    item_edit: 'items',
+    item_delete: 'items',
+};
 function editPermissions(member: Member) {
     permissionMember.value = member;
     permissionForm.permissions = [
         ...(props.memberPermissions[String(member.id)] ?? []),
+    ];
+    permissionForm.modules = [
+        ...(props.memberModules[String(member.id)] ?? []),
     ];
     permissionForm.clearErrors();
 }
@@ -342,18 +359,40 @@ defineOptions({
                 }
             "
         >
-            <DialogContent
+            <DialogContent class="max-h-[85dvh] overflow-y-auto"
                 ><DialogHeader
                     ><DialogTitle>Member permissions</DialogTitle
                     ><DialogDescription
                         >Choose what {{ permissionMember?.name }} can do in this
-                        household. Members can always view household
-                        spending.</DialogDescription
+                        household, including which modules they can
+                        open.</DialogDescription
                     ></DialogHeader
                 >
                 <form class="space-y-5" @submit.prevent="savePermissions">
                     <fieldset class="space-y-3">
-                        <legend class="sr-only">Allowed actions</legend>
+                        <legend class="mb-2 font-semibold">
+                            Visible modules
+                        </legend>
+                        <label
+                            v-for="(label, key) in moduleOptions"
+                            :key="key"
+                            class="flex items-center gap-3 text-sm"
+                            ><input
+                                v-model="permissionForm.modules"
+                                type="checkbox"
+                                :value="key"
+                                class="size-4 accent-emerald-700"
+                            />{{ label }}</label
+                        >
+                    </fieldset>
+                    <InputError :message="permissionForm.errors.modules" />
+                    <fieldset class="space-y-3">
+                        <legend class="mb-2 font-semibold">
+                            Allowed actions
+                        </legend>
+                        <p class="text-xs text-muted-foreground">
+                            Actions require access to their module.
+                        </p>
                         <label
                             v-for="(label, key) in permissionOptions"
                             :key="key"
@@ -362,6 +401,11 @@ defineOptions({
                                 v-model="permissionForm.permissions"
                                 type="checkbox"
                                 :value="key"
+                                :disabled="
+                                    !permissionForm.modules.includes(
+                                        actionModules[key],
+                                    )
+                                "
                                 class="size-4 accent-emerald-700"
                             />{{ label }}</label
                         >

@@ -29,6 +29,60 @@ test('new invitation members receive the known default permissions', function ()
     $this->actingAs($newMember)->post(route('invitations.accept', 'token'))->assertRedirect(route('dashboard'));
     $pivot = DB::table('household_user')->where('household_id', $home->id)->where('user_id', $newMember->id)->first();
     expect($pivot->role)->toBe('member')->and(json_decode($pivot->permissions, true))->toBe(HouseholdPermissions::defaults());
+    expect(json_decode($pivot->modules, true))->toBe(['dashboard', 'expenses', 'items']);
+    $this->get(route('trash.index'))->assertForbidden();
+    $this->get(route('household.settings'))->assertForbidden();
+    $this->get(route('currency.edit'))->assertForbidden();
+});
+
+test('owners control modules and hidden modules deny direct reads, actions and offline sync', function () {
+    [$home, $owner, $member] = permissionSetup();
+    $item = ExpenseItem::create(['household_id' => $home->id, 'name' => 'Water', 'name_key' => 'water']);
+    $this->actingAs($owner)->put(route('households.members.permissions', [$home, $member]), ['permissions' => HouseholdPermissions::defaults(), 'modules' => ['dashboard']])->assertRedirect();
+    $this->actingAs($member)->withSession(['household_id' => $home->id]);
+    $this->get(route('dashboard'))->assertOk();
+    $this->get(route('expenses.index'))->assertForbidden();
+    $this->get(route('items.index'))->assertForbidden();
+    $this->get(route('trash.index'))->assertForbidden();
+    $this->get(route('household.settings'))->assertForbidden();
+    $this->post(route('expenses.store'), ['expense_item_id' => $item->id])->assertForbidden();
+    $this->getJson('/offline-expenses/context')->assertOk()->assertJsonCount(0, 'households');
+    $this->postJson('/offline-expenses', ['id' => 'a2e49d85-09e4-4e22-8e4f-c3ec78e17900', 'user_id' => $member->id, 'household_id' => $home->id, 'expense_item_id' => $item->id, 'currency' => 'UGX', 'amount' => '2000', 'expense_date' => '2026-12-30'])->assertForbidden();
+    $this->get(route('dashboard'))->assertInertia(fn (Assert $page) => $page->where('householdModules', ['dashboard'])->where('householdPermissions', []));
+});
+
+test('legacy members keep all modules and cannot grant modules to themselves', function () {
+    [$home, $owner, $member] = permissionSetup();
+    $this->actingAs($member)->withSession(['household_id' => $home->id]);
+    $this->get(route('household.settings'))->assertOk();
+    $this->get(route('trash.index'))->assertOk();
+    $this->put(route('households.members.permissions', [$home, $member]), ['permissions' => [], 'modules' => ['dashboard']])->assertForbidden();
+});
+
+test('switching households opens a module the member is allowed to see', function () {
+    [$home, $owner, $member] = permissionSetup();
+    $other = Household::create(['name' => 'Other', 'currency' => 'UGX']);
+    $other->users()->attach($member, ['role' => 'member', 'permissions' => json_encode([]), 'modules' => json_encode(['items'])]);
+    $this->actingAs($member)->withSession(['household_id' => $home->id])->post(route('households.select', $other))->assertRedirect(route('items.index'));
+    $this->get(route('items.index'))->assertOk();
+    $this->get(route('dashboard'))->assertForbidden();
+});
+
+test('login opens an allowed module when dashboard is hidden', function () {
+    [$home, $owner, $member] = permissionSetup();
+    $home->users()->updateExistingPivot($member->id, ['modules' => json_encode(['items'])]);
+    $this->post(route('login.store'), ['email' => $member->email, 'password' => 'password'])->assertRedirect(route('items.index', absolute: false));
+});
+
+test('inline item creation respects item module access while existing items remain usable', function () {
+    [$home, $owner, $member] = permissionSetup();
+    $item = ExpenseItem::create(['household_id' => $home->id, 'name' => 'Water', 'name_key' => 'water']);
+    $home->users()->updateExistingPivot($member->id, ['modules' => json_encode(['expenses'])]);
+    $this->actingAs($member)->withSession(['household_id' => $home->id]);
+    $expense = ['amount' => '1000', 'expense_date' => '2026-12-30'];
+    $this->post(route('expenses.store'), [...$expense, 'expense_item_name' => 'Electricity'])->assertForbidden();
+    $this->post(route('expenses.store'), [...$expense, 'expense_item_id' => $item->id])->assertRedirect();
+    $this->get(route('expenses.index'))->assertInertia(fn (Assert $page) => $page->where('householdModules', ['expenses'])->where('householdPermissions', ['expense_create', 'expense_edit', 'expense_trash']));
 });
 
 test('only an owner can change permissions for a member of the same household', function () {

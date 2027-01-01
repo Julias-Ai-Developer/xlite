@@ -17,17 +17,20 @@ class OfflineExpenseController extends Controller
     public function context(Request $request): JsonResponse
     {
         $user = $request->user();
-        $households = $user->households()->get()->filter(
-            fn ($household) => in_array('expense_create', HouseholdPermissions::forMember($household, $user), true)
-        )->map(fn ($household) => [
+        $memberships = $user->households()->get();
+        $visible = $memberships->filter(fn ($household) => $household->pivot->role === 'owner' || in_array('expenses', HouseholdPermissions::decodeModules($household->pivot->modules), true));
+        $visibleHouseholds = $visible->pluck('id')->values();
+        $eligible = $visible->filter(fn ($household) => $household->pivot->role === 'owner' || in_array('expense_create', HouseholdPermissions::decode($household->pivot->permissions), true));
+        $items = ExpenseItem::whereIn('household_id', $eligible->pluck('id'))->orderBy('name')->get(['id', 'household_id', 'name'])->groupBy('household_id');
+        $households = $eligible->map(fn ($household) => [
             'id' => $household->id,
             'name' => $household->name,
             'currency' => $household->currency,
             'digits' => Currency::of($household->currency)->getDefaultFractionDigits(),
-            'items' => ExpenseItem::where('household_id', $household->id)->orderBy('name')->get(['id', 'name']),
+            'items' => ($items->get($household->id) ?? collect())->map(fn ($item) => ['id' => $item->id, 'name' => $item->name])->values(),
         ])->values();
 
-        return response()->json(['user' => ['id' => $user->id, 'name' => $user->name], 'households' => $households, 'csrf' => csrf_token()])->header('Cache-Control', 'no-store');
+        return response()->json(['user' => ['id' => $user->id, 'name' => $user->name], 'households' => $households, 'visible_expense_household_ids' => $visibleHouseholds, 'csrf' => csrf_token()])->header('Cache-Control', 'no-store');
     }
 
     public function store(Request $request): JsonResponse
@@ -48,7 +51,7 @@ class OfflineExpenseController extends Controller
 
                 return response()->json(['status' => 'synced']);
             }
-            abort_unless($household && in_array('expense_create', HouseholdPermissions::forMember($household, $request->user()), true), 403, 'You no longer have permission to add expenses to this household.');
+            abort_unless($household && HouseholdPermissions::can($household, $request->user(), 'expense_create'), 403, 'You no longer have permission to add expenses to this household.');
             abort_unless($household->currency === $data['currency'], 409, 'The household currency changed. Review this entry before recording it again.');
             $item = ExpenseItem::where('household_id', $household->id)->whereKey($data['expense_item_id'])->lockForUpdate()->first();
             abort_unless($item, 422, 'This expense item no longer exists.');

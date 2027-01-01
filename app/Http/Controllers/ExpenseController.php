@@ -212,7 +212,7 @@ class ExpenseController extends Controller
         }
 
         abort_unless(
-            in_array('item_create', HouseholdPermissions::forMember($household, $request->user()), true),
+            HouseholdPermissions::can($household, $request->user(), 'item_create'),
             403,
             'You do not have permission to add expense items.',
         );

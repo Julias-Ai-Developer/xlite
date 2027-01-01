@@ -36,9 +36,20 @@ const mainNavItems: NavItem[] = [
     { title: 'Household settings', href: '/household', icon: House },
 ];
 const page = usePage();
+const moduleByTitle: Record<string, string> = {
+    Dashboard: 'dashboard',
+    Expenses: 'expenses',
+    'Expense items': 'items',
+    Trash: 'trash',
+    'Household settings': 'household',
+};
 const visibleNavItems = computed(() => {
     const items = page.props.hasHousehold
-        ? [...mainNavItems]
+        ? mainNavItems.filter((item) =>
+              (page.props.householdModules ?? []).includes(
+                  moduleByTitle[item.title],
+              ),
+          )
         : mainNavItems.filter((item) => item.title === 'Household settings');
     if (page.props.auth.user?.is_system_admin)
         items.push({
@@ -56,7 +67,16 @@ const visibleNavItems = computed(() => {
             <SidebarMenu>
                 <SidebarMenuItem>
                     <SidebarMenuButton size="lg" as-child>
-                        <Link :href="dashboard()">
+                        <Link
+                            :href="
+                                (page.props.householdModules ?? []).includes(
+                                    'dashboard',
+                                )
+                                    ? dashboard()
+                                    : (visibleNavItems[0]?.href ??
+                                      '/settings/profile')
+                            "
+                        >
                             <AppLogo />
                         </Link>
                     </SidebarMenuButton>

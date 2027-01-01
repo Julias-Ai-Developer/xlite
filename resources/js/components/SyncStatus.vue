@@ -91,14 +91,15 @@ onUnmounted(() => {
         type="button"
         :disabled="!online || syncing"
         :title="online ? 'Sync pending expenses' : 'Reconnect to sync'"
-        class="inline-flex items-center gap-2 rounded-md border px-3 py-2 text-sm font-medium text-muted-foreground hover:bg-accent hover:text-foreground disabled:cursor-not-allowed disabled:opacity-70"
+        :aria-label="label"
+        class="inline-flex max-w-36 items-center gap-2 rounded-md border px-3 py-2 text-sm font-medium text-muted-foreground hover:bg-accent hover:text-foreground disabled:cursor-not-allowed disabled:opacity-70 sm:max-w-none"
         @click="requestSync"
     >
         <RefreshCw
-            class="size-4"
+            class="size-4 shrink-0"
             :class="{ 'animate-spin': syncing }"
             aria-hidden="true"
         />
-        <span aria-live="polite">{{ label }}</span>
+        <span class="truncate" aria-live="polite">{{ label }}</span>
     </button>
 </template>

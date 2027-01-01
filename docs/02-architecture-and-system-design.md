@@ -19,7 +19,7 @@ Keep the existing directory structure, routing, layouts, shared UI components, a
 - **expense_items:** household-scoped reusable names, unique case-insensitively within a household. Renaming updates linked active and trashed expenses; items referenced by expenses cannot be deleted.
 - **expenses:** household_id, expense_item_id, item name (`description`), payer user ID, amount in exact integer minor units, currency, expense date, notes, creator, timestamps and deleted_at.
 
-Use foreign keys and indexes for household/date and household/deleted_at. Store monetary values as decimals, never floating point. Decide behavior for removed members; preserve historical expense attribution. All queries and mutations must be scoped to the current household, with server-side policies on every operation. All household members can see household spending; an owner can adjust each member’s spending and item actions. Only the owner can manage members or permanently delete expenses.
+Use foreign keys and indexes for household/date and household/deleted_at. Store monetary values as decimals, never floating point. Decide behavior for removed members; preserve historical expense attribution. All queries and mutations must be scoped to the current household, with server-side authorization on every operation. The owner controls each member’s visible modules and spending and item actions. Only the owner can manage members or permanently delete expenses.
 
 ## Trash lifecycle
 
@@ -39,7 +39,7 @@ Prefer Laravel's built-in patterns and the kit's conventions. Use database migra
 
 ## Role-based access control
 
-Assign an owner or member role to each household membership and enforce permissions through Laravel policies on every server-side operation. Both roles can view household spending. Members start with permission to create, edit, trash and restore expenses and manage expense items, and the owner can adjust these per member. Only the owner can manage members and create invitations or force-delete expenses. Never rely on hidden UI controls as authorization. There is one owner, who transfers ownership to an existing member before leaving. Additional roles remain undecided. A proposed invitation acceptance flow signs in or registers the recipient, validates the invitation and creates a Member membership transactionally.
+Assign an owner or member role to each household membership and enforce module access and actions on every server-side operation, including offline sync. New members can open Dashboard, Expenses and Expense Items; Trash and Household Settings require the owner to enable them. The existing action defaults are retained, but an action is effective only when its module is visible. Existing memberships keep access to every module until the owner changes it. Only the owner can manage members and create invitations or force-delete expenses. Never rely on hidden UI controls as authorization. There is one owner, who transfers ownership to an existing member before leaving. Invitation acceptance signs in or registers the recipient, validates the invitation and creates a Member membership transactionally.
 
 ## Implementation constraints and decisions
 

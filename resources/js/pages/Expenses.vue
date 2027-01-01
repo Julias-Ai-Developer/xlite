@@ -189,7 +189,7 @@ async function prepareOfflinePage() {
             styles,
         });
         await navigator.serviceWorker.ready;
-        const cache = await caches.open('xlite-offline-v5');
+        const cache = await caches.open('xlite-offline-v6');
         await cache.addAll([...new Set([...scripts, ...styles, ...resources])]);
         if (
             page.component === 'Expenses' &&
@@ -490,7 +490,37 @@ function money(amount: string) {
                 Saved on this device. These expenses are not yet included in the
                 totals below.
             </p>
-            <div class="mt-4 overflow-x-auto rounded-lg border">
+            <div class="mt-4 space-y-3 sm:hidden">
+                <article
+                    v-for="entry in pending"
+                    :key="entry.id"
+                    class="rounded-lg border p-4 text-sm"
+                >
+                    <div class="flex justify-between gap-3">
+                        <span class="font-semibold">{{ entry.item_name }}</span
+                        ><span class="font-semibold"
+                            >{{ entry.currency }}
+                            {{
+                                formatAmountInput(
+                                    entry.amount,
+                                    entry.currency,
+                                    precision,
+                                )
+                            }}</span
+                        >
+                    </div>
+                    <p class="mt-1 text-muted-foreground">
+                        {{ entry.expense_date }}
+                    </p>
+                    <p class="mt-2 font-medium text-amber-700">
+                        {{ entry.error ? 'Needs attention' : 'Pending sync' }}
+                    </p>
+                    <p v-if="entry.error" class="mt-1 text-xs">
+                        {{ entry.error }}
+                    </p>
+                </article>
+            </div>
+            <div class="mt-4 hidden overflow-x-auto rounded-lg border sm:block">
                 <table class="w-full min-w-[600px] text-left text-sm">
                     <thead class="bg-muted">
                         <tr>
@@ -641,8 +671,42 @@ function money(amount: string) {
                     No expenses match this view yet.
                 </p>
                 <div
-                    v-else
-                    class="mt-5 overflow-x-auto rounded-lg border"
+                    v-if="expenses.data.length"
+                    class="mt-5 space-y-3 sm:hidden"
+                >
+                    <article
+                        v-for="group in expenses.data"
+                        :key="group.key"
+                        class="rounded-lg border p-4"
+                    >
+                        <div class="flex items-start justify-between gap-3">
+                            <div>
+                                <h3 class="font-semibold">
+                                    {{ group.item_name }}
+                                </h3>
+                                <p class="mt-1 text-xs text-muted-foreground">
+                                    {{ group.entries.length }} entries · Last
+                                    paid
+                                    {{ group.entries[0]?.expense_date ?? '—' }}
+                                </p>
+                            </div>
+                            <span class="font-semibold whitespace-nowrap">{{
+                                money(group.amount)
+                            }}</span>
+                        </div>
+                        <Button
+                            type="button"
+                            variant="outline"
+                            class="mt-3 min-h-11 w-full"
+                            :aria-label="`View ${group.item_name} details`"
+                            @click="selectedGroupKey = group.key"
+                            >View details</Button
+                        >
+                    </article>
+                </div>
+                <div
+                    v-if="expenses.data.length"
+                    class="mt-5 hidden overflow-x-auto rounded-lg border sm:block"
                     role="region"
                     aria-label="Expense history table"
                     tabindex="0"
@@ -725,7 +789,10 @@ function money(amount: string) {
                             v-html="link.label"
                     /></template>
                 </nav>
-                <p class="mt-5 text-sm text-muted-foreground">
+                <p
+                    v-if="(page.props.householdModules ?? []).includes('trash')"
+                    class="mt-5 text-sm text-muted-foreground"
+                >
                     Looking for a removed expense?
                     <Link
                         href="/trash"
@@ -764,7 +831,66 @@ function money(amount: string) {
                             money(selectedGroup.amount)
                         }}</span>
                     </div>
-                    <div class="overflow-x-auto rounded-lg border">
+                    <div class="space-y-3 sm:hidden">
+                        <article
+                            v-for="item in selectedGroup.entries"
+                            :key="item.id"
+                            class="rounded-lg border p-4 text-sm"
+                        >
+                            <div class="flex items-start justify-between gap-3">
+                                <div>
+                                    <p class="font-medium">
+                                        {{ item.expense_date }}
+                                    </p>
+                                    <p class="mt-1 text-muted-foreground">
+                                        Paid by
+                                        {{
+                                            item.payer?.name ?? 'Not specified'
+                                        }}
+                                    </p>
+                                </div>
+                                <span class="font-semibold">{{
+                                    money(item.amount)
+                                }}</span>
+                            </div>
+                            <p
+                                v-if="item.notes"
+                                class="mt-2 break-words whitespace-pre-wrap text-muted-foreground"
+                            >
+                                {{ item.notes }}
+                            </p>
+                            <div class="mt-3 flex gap-2">
+                                <Button
+                                    v-if="
+                                        !offline &&
+                                        page.props.householdPermissions.includes(
+                                            'expense_edit',
+                                        )
+                                    "
+                                    type="button"
+                                    variant="outline"
+                                    class="min-h-11"
+                                    @click="editFromDetails(item)"
+                                    ><Pencil aria-hidden="true" /> Edit</Button
+                                ><Button
+                                    v-if="
+                                        !offline &&
+                                        page.props.householdPermissions.includes(
+                                            'expense_trash',
+                                        )
+                                    "
+                                    type="button"
+                                    variant="outline"
+                                    class="min-h-11 text-destructive"
+                                    @click="trashFromDetails(item)"
+                                    ><Trash2 aria-hidden="true" /> Trash</Button
+                                >
+                            </div>
+                        </article>
+                    </div>
+                    <div
+                        class="hidden overflow-x-auto rounded-lg border sm:block"
+                    >
                         <table class="w-full min-w-[540px] text-left text-sm">
                             <caption class="sr-only">
                                 Entries for
@@ -873,7 +999,8 @@ function money(amount: string) {
                     if (!open) resetExpense();
                 }
             "
-            ><DialogContent class="max-h-[90vh] overflow-y-auto"
+            ><DialogContent
+                class="top-auto bottom-0 max-h-[90dvh] translate-y-0 overflow-y-auto rounded-b-none pb-[max(1.5rem,env(safe-area-inset-bottom))] sm:top-1/2 sm:bottom-auto sm:-translate-y-1/2 sm:rounded-lg"
                 ><DialogHeader
                     ><DialogTitle>{{ heading }}</DialogTitle
                     ><DialogDescription

@@ -18,7 +18,7 @@ Keep the existing starter-kit structure and conventions. Adapt pages under `reso
 ## Acceptance criteria
 
 - The owner can generate an invitation link; an authenticated recipient can accept a valid link and join the intended household. Non-owners cannot generate links; if revocation is adopted, they cannot revoke them either.
-- Every household member can see, add, edit, trash and restore any expense in that household. Only its owner can manage members or permanently delete expenses.
+- The household owner chooses each member’s visible modules and permitted actions. New members see Dashboard, Expenses and Expense Items by default; existing members retain their current access. Only the owner can manage members or permanently delete expenses.
 - An authenticated authorized member can create and edit a valid expense; invalid inputs produce useful errors without losing entries.
 - Lists, search, dashboard totals and item-name breakdowns include only active expenses for the selected authorized household.
 - Moving an expense to trash preserves its fields; it appears in Trash and disappears from ordinary views and totals.
@@ -36,7 +36,7 @@ Resolve the questions in document 01 before fixing the affected schema and workf
 
 ## Role and invitation verification
 
-Test each operation for owner, member, non-member and unauthenticated users. Members must be denied member management, invitation administration and permanent deletion; both roles must be allowed expense operations within their household. Verify invitation acceptance requires authentication, targets the intended household and cannot grant owner access. Test invalid invitations and prevent duplicate membership. Test seven-day expiry, owner revocation and single-use enforcement, including concurrent acceptance.
+Test each operation for owner, member, non-member and unauthenticated users. Members must be denied member management, invitation administration and permanent deletion; module visibility and action permissions must both be enforced for expense operations and offline synchronization. Verify invitation acceptance requires authentication, targets the intended household and cannot grant owner access. Test invalid invitations and prevent duplicate membership. Test seven-day expiry, owner revocation and single-use enforcement, including concurrent acceptance.
 
 ## Definition of ready and done
 

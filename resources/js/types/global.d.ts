@@ -22,6 +22,9 @@ declare module '@inertiajs/core' {
             sidebarOpen: boolean;
             hasHousehold: boolean;
             householdPermissions: string[];
+            householdModules: string[];
+            householdChoices: { id: number; name: string }[];
+            activeHouseholdId: number | null;
             currencies: {
                 code: string;
                 name: string;

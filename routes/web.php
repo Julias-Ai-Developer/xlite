@@ -11,6 +11,7 @@ use App\Http\Controllers\HouseholdSettingsController;
 use App\Http\Controllers\OfflineExpenseController;
 use App\Http\Controllers\SystemHouseholdController;
 use App\Http\Middleware\RequireHousehold;
+use App\Http\Middleware\RequireHouseholdModule;
 use App\Http\Middleware\RequireHouseholdPermission;
 use Illuminate\Support\Facades\Route;
 
@@ -23,20 +24,20 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::post('offline-expenses', [OfflineExpenseController::class, 'store']);
     Route::get('admin/households', [SystemHouseholdController::class, 'index'])->name('admin.households.index');
     Route::middleware(RequireHousehold::class)->group(function () {
-        Route::get('items', [ExpenseItemController::class, 'index'])->name('items.index');
+        Route::get('items', [ExpenseItemController::class, 'index'])->middleware(RequireHouseholdModule::class.':items')->name('items.index');
         Route::post('items', [ExpenseItemController::class, 'store'])->middleware(RequireHouseholdPermission::class.':item_create')->name('items.store');
         Route::put('items/{item}', [ExpenseItemController::class, 'update'])->middleware(RequireHouseholdPermission::class.':item_edit')->name('items.update');
         Route::delete('items/{item}', [ExpenseItemController::class, 'destroy'])->middleware(RequireHouseholdPermission::class.':item_delete')->name('items.destroy');
-        Route::get('trash', [ExpenseController::class, 'trash'])->name('trash.index');
-        Route::get('expenses', [ExpenseController::class, 'index'])->name('expenses.index');
+        Route::get('trash', [ExpenseController::class, 'trash'])->middleware(RequireHouseholdModule::class.':trash')->name('trash.index');
+        Route::get('expenses', [ExpenseController::class, 'index'])->middleware(RequireHouseholdModule::class.':expenses')->name('expenses.index');
         Route::post('expenses', [ExpenseController::class, 'store'])->middleware(RequireHouseholdPermission::class.':expense_create')->name('expenses.store');
         Route::put('expenses/{expense}', [ExpenseController::class, 'update'])->middleware(RequireHouseholdPermission::class.':expense_edit')->name('expenses.update');
         Route::post('expenses/{expense}/restore', [ExpenseController::class, 'restore'])->middleware(RequireHouseholdPermission::class.':expense_restore')->name('expenses.restore');
-        Route::delete('expenses/{expense}/permanent', [ExpenseController::class, 'forceDelete'])->name('expenses.force-delete');
+        Route::delete('expenses/{expense}/permanent', [ExpenseController::class, 'forceDelete'])->middleware(RequireHouseholdModule::class.':trash')->name('expenses.force-delete');
         Route::delete('expenses/{expense}', [ExpenseController::class, 'destroy'])->middleware(RequireHouseholdPermission::class.':expense_trash')->name('expenses.destroy');
-        Route::get('dashboard', DashboardController::class)->name('dashboard');
+        Route::get('dashboard', DashboardController::class)->middleware(RequireHouseholdModule::class.':dashboard')->name('dashboard');
     });
-    Route::get('household', HouseholdSettingsController::class)->name('household.settings');
+    Route::get('household', HouseholdSettingsController::class)->middleware(RequireHouseholdModule::class.':household')->name('household.settings');
     Route::post('households', [HouseholdController::class, 'store'])->name('households.store');
     Route::post('households/{household}/select', [HouseholdController::class, 'select'])->name('households.select');
     Route::post('households/{household}/invitations', [HouseholdInvitationController::class, 'store'])->name('invitations.store');

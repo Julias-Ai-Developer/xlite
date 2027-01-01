@@ -77,7 +77,7 @@ class HouseholdInvitationController extends Controller
             if ($household->users()->whereKey($request->user()->id)->exists()) {
                 return false;
             }
-            $household->users()->attach($request->user()->id, ['role' => 'member', 'permissions' => json_encode(HouseholdPermissions::defaults())]);
+            $household->users()->attach($request->user()->id, ['role' => 'member', 'permissions' => json_encode(HouseholdPermissions::defaults()), 'modules' => json_encode(HouseholdPermissions::newMemberModules())]);
             $invitation->forceFill(['used_at' => now()])->save();
             $request->session()->put('household_id', $household->id);
 

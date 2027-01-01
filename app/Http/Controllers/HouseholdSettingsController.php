@@ -30,9 +30,13 @@ class HouseholdSettingsController extends Controller
             'createdHouseholdCount' => Household::where('created_by', $request->user()->id)->count(),
             'currentHousehold' => $current,
             'permissionOptions' => HouseholdPermissions::LABELS,
+            'moduleOptions' => HouseholdPermissions::MODULES,
             'members' => $members,
             'memberPermissions' => $isOwner
                 ? DB::table('household_user')->where('household_id', $current->id)->where('role', 'member')->pluck('permissions', 'user_id')->map(fn ($permissions) => HouseholdPermissions::decode($permissions))
+                : [],
+            'memberModules' => $isOwner
+                ? DB::table('household_user')->where('household_id', $current->id)->where('role', 'member')->pluck('modules', 'user_id')->map(fn ($modules) => HouseholdPermissions::decodeModules($modules))
                 : [],
             'invitations' => $isOwner ? HouseholdInvitation::where('household_id', $current->id)->whereNull('used_at')->whereNull('revoked_at')->where('expires_at', '>', now())->orderByDesc('id')->get(['id', 'expires_at']) : [],
             'invitationLink' => $request->session()->get('invitation_link'),
