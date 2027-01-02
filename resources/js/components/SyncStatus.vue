@@ -5,6 +5,7 @@ import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
 
 const page = usePage();
 const syncing = ref(false);
+const syncFailed = ref(false);
 const online = ref(navigator.onLine);
 const connectionFailed = ref(
     document.documentElement.dataset.offlineShell === 'true',
@@ -59,7 +60,9 @@ function markConnected() {
 }
 function startSync() {
     syncing.value = true;
+    syncFailed.value = false;
 }
+function markSyncFailed() { syncFailed.value = true; }
 function finishSync() {
     syncing.value = false;
     updatePending();
@@ -71,7 +74,7 @@ const label = computed(() => {
     if (syncing.value) return 'Syncing…';
     if (!online.value || connectionFailed.value)
         return pending.value ? `Offline · ${pending.value} pending` : 'Offline';
-    if (needsAttention.value) return 'Sync needs attention';
+    if (syncFailed.value || needsAttention.value) return 'Sync needs attention';
     if (pending.value) return `${pending.value} pending`;
     return 'Synced';
 });
@@ -91,6 +94,7 @@ onMounted(() => {
     window.addEventListener('offline', updateOnline);
     window.addEventListener('xlite-connection-failed', markDisconnected);
     window.addEventListener('xlite-connection-restored', markConnected);
+    window.addEventListener('xlite-sync-error', markSyncFailed);
     window.addEventListener('xlite-sync-start', startSync);
     window.addEventListener('xlite-sync-end', finishSync);
 });
@@ -101,6 +105,7 @@ onUnmounted(() => {
     window.removeEventListener('offline', updateOnline);
     window.removeEventListener('xlite-connection-failed', markDisconnected);
     window.removeEventListener('xlite-connection-restored', markConnected);
+    window.removeEventListener('xlite-sync-error', markSyncFailed);
     window.removeEventListener('xlite-sync-start', startSync);
     window.removeEventListener('xlite-sync-end', finishSync);
 });
@@ -124,7 +129,7 @@ onUnmounted(() => {
             label
         }}</span>
         <span
-            v-if="pending || needsAttention || !online || connectionFailed"
+            v-if="pending || needsAttention || syncFailed || !online || connectionFailed"
             class="absolute top-1.5 right-1.5 size-2 rounded-full bg-amber-500 sm:hidden"
             aria-hidden="true"
         />

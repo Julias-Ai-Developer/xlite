@@ -27,6 +27,15 @@
     }
     async function sync() {
         if (syncing || !navigator.onLine) return;
+        if (navigator.locks) {
+            return navigator.locks.request('xlite-offline-sync', { ifAvailable: true }, async (lock) => {
+                if (lock) await runSync();
+            });
+        }
+        return runSync();
+    }
+    async function runSync() {
+        if (syncing || !navigator.onLine) return;
         syncing = true;
         window.dispatchEvent(new Event('xlite-sync-start'));
         try {
@@ -40,8 +49,10 @@
                 !response.headers
                     .get('content-type')
                     ?.includes('application/json')
-            )
+            ) {
+                window.dispatchEvent(new CustomEvent('xlite-sync-error', { detail: 'Unable to verify your session or connect to the server.' }));
                 return;
+            }
             const current = await response.json();
             delete document.documentElement.dataset.offlineShell;
             window.dispatchEvent(new Event('xlite-connection-restored'));
@@ -110,6 +121,7 @@
                         body: JSON.stringify(entry),
                     });
                 } catch {
+                    window.dispatchEvent(new CustomEvent('xlite-sync-error', { detail: 'Could not send pending expenses.' }));
                     break;
                 }
                 if (result.ok) {
@@ -123,11 +135,13 @@
                         JSON.stringify(entry),
                     );
                 } else {
+                    window.dispatchEvent(new CustomEvent('xlite-sync-error', { detail: 'The server could not sync pending expenses.' }));
                     break;
                 }
             }
             window.dispatchEvent(new Event('xlite-offline-updated'));
         } catch {
+            window.dispatchEvent(new CustomEvent('xlite-sync-error', { detail: 'Could not connect to the server.' }));
             window.dispatchEvent(new Event('xlite-connection-failed'));
             /* Keep all unsent entries for the next attempt. */
         } finally {
