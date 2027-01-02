@@ -25,6 +25,12 @@ type Member = { id: number; name: string };
 type Expense = {
     id: number;
     amount: string;
+    expense_type: string;
+    row_key?: string;
+    covered_month?: string | null;
+    payment_amount?: string;
+    covered_month_count?: number;
+    bill_allocations?: { month: string; amount: string }[];
     expense_date: string;
     description: string | null;
     notes: string | null;
@@ -42,6 +48,7 @@ const props = defineProps<{
             key: string;
             item_name: string;
             amount: string;
+            payment_count?: number;
             entries: Expense[];
         }[];
         links: { url: string | null; label: string; active: boolean }[];
@@ -441,6 +448,14 @@ function clearFilters() {
     filters.from = '';
     filters.to = '';
 }
+function coveredMonthLabel(month: string) {
+    const [year, monthNumber] = month.slice(0, 7).split('-').map(Number);
+    return new Intl.DateTimeFormat('en', {
+        month: 'long',
+        year: 'numeric',
+        timeZone: 'UTC',
+    }).format(new Date(Date.UTC(year, monthNumber - 1, 1)));
+}
 function money(amount: string) {
     const currency = props.household?.currency ?? 'UGX';
     return formatMoney(
@@ -453,7 +468,7 @@ function money(amount: string) {
 
 <template>
     <Head title="Expenses" />
-    <main class="mx-auto w-full max-w-6xl space-y-7 px-4 py-8 sm:px-6 lg:px-8">
+    <main class="w-full space-y-7 px-4 py-8 sm:px-6 lg:px-8">
         <header class="flex flex-wrap items-end justify-between gap-4">
             <div>
                 <p
@@ -612,7 +627,7 @@ function money(amount: string) {
                         </div>
                         <div>
                             <label for="period" class="text-sm font-medium"
-                                >Period</label
+                                >Payment period</label
                             ><select
                                 id="period"
                                 v-model="filters.period"
@@ -627,7 +642,7 @@ function money(amount: string) {
                         </div>
                         <div v-if="filters.period === 'month'">
                             <label for="month" class="text-sm font-medium"
-                                >Month</label
+                                >Payment month</label
                             ><input
                                 id="month"
                                 v-model="filters.month"
@@ -699,8 +714,11 @@ function money(amount: string) {
                                     {{ group.item_name }}
                                 </h3>
                                 <p class="mt-1 text-xs text-muted-foreground">
-                                    {{ group.entries.length }} entries · Last
-                                    paid
+                                    {{
+                                        group.payment_count ??
+                                        group.entries.length
+                                    }}
+                                    payments · Last paid
                                     {{ group.entries[0]?.expense_date ?? '—' }}
                                 </p>
                             </div>
@@ -735,7 +753,7 @@ function money(amount: string) {
                                     Item
                                 </th>
                                 <th scope="col" class="px-4 py-3 font-medium">
-                                    Entries
+                                    Payments
                                 </th>
                                 <th scope="col" class="px-4 py-3 font-medium">
                                     Last payment
@@ -760,7 +778,10 @@ function money(amount: string) {
                                     {{ group.item_name }}
                                 </th>
                                 <td class="px-4 py-3 text-muted-foreground">
-                                    {{ group.entries.length }}
+                                    {{
+                                        group.payment_count ??
+                                        group.entries.length
+                                    }}
                                 </td>
                                 <td
                                     class="px-4 py-3 whitespace-nowrap text-muted-foreground"
@@ -803,17 +824,6 @@ function money(amount: string) {
                             v-html="link.label"
                     /></template>
                 </nav>
-                <p
-                    v-if="(page.props.householdModules ?? []).includes('trash')"
-                    class="mt-5 text-sm text-muted-foreground"
-                >
-                    Looking for a removed expense?
-                    <Link
-                        href="/trash"
-                        class="text-emerald-700 underline dark:text-emerald-400"
-                        >Open Trash</Link
-                    >
-                </p>
             </section>
         </div>
         <Dialog
@@ -848,13 +858,50 @@ function money(amount: string) {
                     <div class="space-y-3 sm:hidden">
                         <article
                             v-for="item in selectedGroup.entries"
-                            :key="item.id"
+                            :key="item.row_key ?? item.id"
                             class="rounded-lg border p-4 text-sm"
                         >
                             <div class="flex items-start justify-between gap-3">
                                 <div>
                                     <p class="font-medium">
                                         {{ item.expense_date }}
+                                    </p>
+                                    <p
+                                        class="mt-1 text-muted-foreground capitalize"
+                                    >
+                                        {{
+                                            item.expense_type === 'unspecified'
+                                                ? 'Not specified'
+                                                : item.expense_type
+                                        }}<span
+                                            v-if="
+                                                item.expense_type ===
+                                                    'monthly' &&
+                                                item.covered_month
+                                            "
+                                        >
+                                            · Month covered:
+                                            {{
+                                                coveredMonthLabel(
+                                                    item.covered_month,
+                                                )
+                                            }}</span
+                                        ><span
+                                            v-else-if="
+                                                item.expense_type ===
+                                                    'monthly' &&
+                                                item.bill_allocations?.length
+                                            "
+                                        >
+                                            ·
+                                            {{
+                                                item.bill_allocations
+                                                    .map((a) =>
+                                                        a.month.slice(0, 7),
+                                                    )
+                                                    .join(', ')
+                                            }}</span
+                                        >
                                     </p>
                                     <p class="mt-1 text-muted-foreground">
                                         Paid by
@@ -877,6 +924,7 @@ function money(amount: string) {
                                 <Button
                                     v-if="
                                         !offline &&
+                                        item.expense_type !== 'monthly' &&
                                         page.props.householdPermissions.includes(
                                             'expense_edit',
                                         )
@@ -919,6 +967,19 @@ function money(amount: string) {
                                         Date
                                     </th>
                                     <th
+                                        v-if="
+                                            selectedGroup.entries.some(
+                                                (entry) =>
+                                                    entry.expense_type ===
+                                                    'monthly',
+                                            )
+                                        "
+                                        scope="col"
+                                        class="px-4 py-3 font-medium"
+                                    >
+                                        Month covered
+                                    </th>
+                                    <th
                                         scope="col"
                                         class="px-4 py-3 font-medium"
                                     >
@@ -941,18 +1002,54 @@ function money(amount: string) {
                             <tbody class="divide-y">
                                 <tr
                                     v-for="item in selectedGroup.entries"
-                                    :key="item.id"
+                                    :key="item.row_key ?? item.id"
                                 >
                                     <td class="px-4 py-3">
                                         <span class="whitespace-nowrap">{{
                                             item.expense_date
                                         }}</span>
                                         <p
+                                            class="mt-1 text-xs text-muted-foreground capitalize"
+                                        >
+                                            {{
+                                                item.expense_type ===
+                                                'unspecified'
+                                                    ? 'Not specified'
+                                                    : item.expense_type
+                                            }}
+                                        </p>
+                                        <p
                                             v-if="item.notes"
                                             class="mt-1 max-w-xs text-xs break-words whitespace-pre-wrap text-muted-foreground"
                                         >
                                             {{ item.notes }}
                                         </p>
+                                    </td>
+                                    <td
+                                        v-if="
+                                            selectedGroup.entries.some(
+                                                (entry) =>
+                                                    entry.expense_type ===
+                                                    'monthly',
+                                            )
+                                        "
+                                        class="px-4 py-3 whitespace-nowrap"
+                                    >
+                                        {{
+                                            item.expense_type === 'monthly' &&
+                                            item.covered_month
+                                                ? coveredMonthLabel(
+                                                      item.covered_month,
+                                                  )
+                                                : item.expense_type ===
+                                                    'monthly'
+                                                  ? item.bill_allocations
+                                                        ?.map((a) =>
+                                                            a.month.slice(0, 7),
+                                                        )
+                                                        .join(', ') || '—'
+                                                  : '—'
+                                        }}
                                     </td>
                                     <td class="px-4 py-3">
                                         {{
@@ -973,6 +1070,8 @@ function money(amount: string) {
                                                 :aria-label="`Edit ${selectedGroup.item_name} expense from ${item.expense_date}`"
                                                 v-if="
                                                     !offline &&
+                                                    item.expense_type !==
+                                                        'monthly' &&
                                                     page.props.householdPermissions.includes(
                                                         'expense_edit',
                                                     )
@@ -1050,7 +1149,7 @@ function money(amount: string) {
                                             ? 'This new item will be added when you save the expense.'
                                             : 'You do not have permission to add new items. Select an existing item.'
                                         : canCreateItem
-                                          ? 'Select an existing item, or choose Create from the list.'
+                                          ? 'Select an existing item or type a new name.'
                                           : 'Search for and select an existing item.'
                                 }}
                             </p>
@@ -1178,6 +1277,29 @@ function money(amount: string) {
                 <DialogHeader
                     ><DialogTitle>Move expense to Trash?</DialogTitle
                     ><DialogDescription
+                        v-if="
+                            trashTarget?.expense_type === 'monthly' &&
+                            (trashTarget.covered_month_count ?? 0) > 0
+                        "
+                    >
+                        This moves the entire
+                        {{ trashTarget.item_name }} payment of
+                        {{
+                            money(
+                                trashTarget.payment_amount ??
+                                    trashTarget.amount,
+                            )
+                        }}
+                        to Trash, including all
+                        {{ trashTarget.covered_month_count }} covered
+                        {{
+                            trashTarget.covered_month_count === 1
+                                ? 'month'
+                                : 'months'
+                        }}. Their bill balances will be recalculated. Household
+                        members can restore the payment from Trash.
+                    </DialogDescription>
+                    <DialogDescription v-else
                         >{{ trashTarget?.item_name }} will be removed from
                         spending totals. Household members can restore it from
                         Trash.</DialogDescription

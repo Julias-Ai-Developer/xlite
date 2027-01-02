@@ -48,6 +48,9 @@ const roleForm = useForm({
     permissions: [] as string[],
 });
 const actionModules: Record<string, string> = {
+    bill_pay: 'bills',
+    shopping_manage: 'shopping',
+    shopping_buy: 'shopping',
     expense_create: 'expenses',
     expense_edit: 'expenses',
     expense_trash: 'expenses',
@@ -222,7 +225,7 @@ function assignedPeople(role: Role): string {
 
 <template>
     <Head title="People & permissions" />
-    <main class="mx-auto w-full max-w-5xl space-y-6 px-4 py-8 sm:px-6">
+    <main class="w-full space-y-6 px-4 py-8 sm:px-6 lg:px-8">
         <header>
             <p class="text-sm font-semibold text-emerald-700">
                 {{ household.name }}

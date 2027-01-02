@@ -57,12 +57,22 @@ class ExpenseController extends Controller
             $query->whereDate('expense_date', '<=', $filters['to']);
         }
 
-        $records = $query->with(['category:id,name', 'payer:id,name', 'item:id,name'])->orderByDesc('expense_date')->orderByDesc('id')->get();
-        $groups = $records->toBase()->groupBy(fn (Expense $record) => $record->expense_item_id ? 'item:'.$record->expense_item_id : 'legacy:'.mb_strtolower($record->item_name))->map(function ($entries, $key) {
-            $first = $entries->first();
-            $amount = $entries->reduce(fn (BigInteger $sum, Expense $entry) => $sum->plus($entry->amount), BigInteger::zero());
+        $records = $query->with(['category:id,name', 'payer:id,name', 'item:id,name', 'billAllocations'])->orderByDesc('expense_date')->orderByDesc('id')->get();
+        $groups = $records->toBase()->groupBy(fn (Expense $record) => $record->expense_item_id ? 'item:'.$record->expense_item_id : 'legacy:'.mb_strtolower($record->item_name))->map(function ($payments, $key) {
+            $first = $payments->first();
+            $entries = $payments->flatMap(function (Expense $payment) {
+                $data = $payment->toArray();
+                $allocations = $payment->billAllocations;
+                unset($data['bill_allocations']);
+                if ($allocations->isEmpty()) {
+                    return [[...$data, 'row_key' => 'expense:'.$payment->id, 'covered_month' => null, 'payment_amount' => $payment->amount, 'covered_month_count' => 0]];
+                }
 
-            return ['key' => $key, 'item_name' => trim((string) $first->description) !== '' ? ($first->item->name ?? $first->item_name) : $first->item_name, 'amount' => (string) $amount, 'entries' => $entries->values()];
+                return $allocations->sortBy('month')->map(fn ($allocation) => [...$data, 'row_key' => 'allocation:'.$allocation->id, 'amount' => $allocation->amount, 'covered_month' => $allocation->month, 'payment_amount' => $payment->amount, 'covered_month_count' => $allocations->count()])->values()->all();
+            })->values();
+            $amount = $entries->reduce(fn (BigInteger $sum, array $entry) => $sum->plus($entry['amount']), BigInteger::zero());
+
+            return ['key' => $key, 'item_name' => trim((string) $first->description) !== '' ? ($first->item->name ?? $first->item_name) : $first->item_name, 'amount' => (string) $amount, 'payment_count' => $payments->count(), 'entries' => $entries];
         })->values();
         $total = $groups->reduce(fn (BigInteger $sum, array $group) => $sum->plus($group['amount']), BigInteger::zero());
         $currentPage = LengthAwarePaginator::resolveCurrentPage();
@@ -100,7 +110,7 @@ class ExpenseController extends Controller
             $item = $this->resolveExpenseItem($request, $household, $data);
             $data['expense_item_id'] = $item->id;
             unset($data['expense_item_name']);
-            Expense::create([...$data, 'description' => $item->name, 'household_id' => $household->id, 'created_by' => $request->user()->id, 'payer_id' => $request->user()->id, 'currency' => $household->currency]);
+            Expense::create([...$data, 'description' => $item->name, 'household_id' => $household->id, 'created_by' => $request->user()->id, 'payer_id' => $request->user()->id, 'currency' => $household->currency, 'expense_type' => $item->default_type === 'unspecified' ? 'unspecified' : 'occasional']);
 
         });
 
@@ -111,6 +121,9 @@ class ExpenseController extends Controller
     {
         $household = CurrentHousehold::get($request);
         abort_unless($household && $expense->household_id === $household->id, 404);
+        if ($expense->expense_type === 'monthly') {
+            throw ValidationException::withMessages(['expense' => 'Monthly bill payments cannot be edited; move this payment to Trash and record it again.']);
+        }
         abort_unless(HouseholdPermissions::canAccessItem($household, $request->user(), $expense->expense_item_id), 404);
         DB::transaction(function () use ($household, $expense, $request) {
             $household = Household::whereKey($household->id)->lockForUpdate()->firstOrFail();

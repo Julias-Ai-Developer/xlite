@@ -8,7 +8,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\SoftDeletes;
 
 /** @property string $amount */
-#[Fillable(['household_id', 'expense_item_id', 'category_id', 'payer_id', 'created_by', 'amount', 'currency', 'expense_date', 'description', 'notes'])]
+#[Fillable(['household_id', 'expense_item_id', 'category_id', 'payer_id', 'created_by', 'amount', 'currency', 'expense_date', 'description', 'notes', 'expense_type'])]
 class Expense extends Model
 {
     use SoftDeletes;
@@ -23,6 +23,11 @@ class Expense extends Model
     protected function casts(): array
     {
         return ['amount' => 'decimal:0'];
+    }
+
+    public function billAllocations(): \Illuminate\Database\Eloquent\Relations\HasMany
+    {
+        return $this->hasMany(BillPaymentAllocation::class);
     }
 
     /** @return BelongsTo<Category, $this> */

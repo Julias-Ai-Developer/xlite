@@ -33,12 +33,12 @@ test('migration assigns separate named roles while preserving legacy access and 
         ->and($oneRole->modules)->toBe(['expenses'])
         ->and($oneRole->permissions)->toBe(['expense_create'])
         ->and(json_decode($one->allowed_item_ids, true))->toBe([3])
-        ->and($twoRole->modules)->toBe(array_keys(HouseholdPermissions::MODULES))
-        ->and($twoRole->permissions)->toBe(HouseholdPermissions::defaults());
+        ->and($twoRole->modules)->toBe(['dashboard', 'expenses', 'items', 'trash', 'household'])
+        ->and($twoRole->permissions)->toBe(['expense_create', 'expense_edit', 'expense_trash', 'expense_restore', 'item_create', 'item_edit', 'item_delete']);
     expect((int) $home->users()->whereKey($alreadyAssigned->id)->firstOrFail()->pivot->household_role_id)->toBe($existing->id);
     $oneRole->update(['permissions' => []]);
     expect(HouseholdPermissions::forMember($home, $first))->toBe([])
-        ->and(HouseholdPermissions::forMember($home, $second))->toBe(HouseholdPermissions::defaults());
+        ->and(HouseholdPermissions::forMember($home, $second))->toBe(['expense_create', 'expense_edit', 'expense_trash', 'expense_restore', 'item_create', 'item_edit', 'item_delete']);
     $count = HouseholdRole::count();
     $migration->up();
     expect(HouseholdRole::count())->toBe($count);

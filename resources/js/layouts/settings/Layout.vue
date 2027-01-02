@@ -44,7 +44,7 @@ const { isCurrentOrParentUrl } = useCurrentUrl();
 </script>
 
 <template>
-    <div class="px-4 py-6">
+    <div class="w-full px-4 py-8 sm:px-6 lg:px-8">
         <Heading
             title="Settings"
             description="Manage your profile and account settings"

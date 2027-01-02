@@ -13,7 +13,7 @@ class HouseholdLanding
             return 'dashboard';
         }
         $modules = HouseholdPermissions::modulesForMember($household, $request->user());
-        foreach (['dashboard' => 'dashboard', 'expenses' => 'expenses.index', 'items' => 'items.index', 'trash' => 'trash.index', 'household' => 'household.settings'] as $module => $route) {
+        foreach (['dashboard' => 'dashboard', 'expenses' => 'expenses.index', 'items' => 'items.index', 'bills' => 'bills.index', 'shopping' => 'shopping.index', 'trash' => 'trash.index', 'household' => 'household.settings'] as $module => $route) {
             if (in_array($module, $modules, true)) {
                 return $route;
             }

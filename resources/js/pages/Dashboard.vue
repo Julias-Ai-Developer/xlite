@@ -86,7 +86,7 @@ defineOptions({
 
 <template>
     <Head title="Dashboard" />
-    <main class="mx-auto w-full max-w-6xl space-y-7 px-4 py-8 sm:px-6 lg:px-8">
+    <main class="w-full space-y-7 px-4 py-8 sm:px-6 lg:px-8">
         <header class="flex flex-wrap items-end justify-between gap-5">
             <div>
                 <p

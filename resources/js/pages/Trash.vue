@@ -61,7 +61,7 @@ function money(amount: string) {
 
 <template>
     <Head title="Trash" />
-    <main class="mx-auto w-full max-w-5xl space-y-7 px-4 py-8 sm:px-6 lg:px-8">
+    <main class="w-full space-y-7 px-4 py-8 sm:px-6 lg:px-8">
         <header>
             <p
                 class="text-sm font-semibold tracking-wide text-emerald-700 uppercase dark:text-emerald-400"

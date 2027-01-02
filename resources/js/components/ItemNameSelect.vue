@@ -51,13 +51,6 @@ const matches = computed(() => {
         item.name.toLocaleLowerCase().includes(term),
     );
 });
-const exactMatch = computed(() => {
-    const term = search.value.trim().toLocaleLowerCase();
-    return props.items.find((item) => item.name.toLocaleLowerCase() === term);
-});
-const canOfferCreate = computed(
-    () => props.canCreate && search.value.trim() !== '' && !exactMatch.value,
-);
 function onFocus(event: FocusEvent) {
     query.value = selected.value ? '' : search.value;
     active.value = -1;
@@ -68,13 +61,6 @@ function choose(item: Item) {
     emit('update:modelValue', String(item.id));
     emit('update:newItemName', '');
     search.value = item.name;
-    query.value = '';
-    open.value = false;
-    active.value = -1;
-}
-function chooseNew() {
-    emit('update:modelValue', '');
-    emit('update:newItemName', search.value.trim());
     query.value = '';
     open.value = false;
     active.value = -1;
@@ -93,11 +79,11 @@ function onInput(event: Event) {
         return;
     }
     emit('update:modelValue', '');
-    emit('update:newItemName', '');
+    emit('update:newItemName', props.canCreate ? search.value : '');
     active.value = -1;
 }
 function onKeydown(event: KeyboardEvent) {
-    const optionCount = matches.value.length + Number(canOfferCreate.value);
+    const optionCount = matches.value.length;
     if (event.key === 'ArrowDown' && optionCount) {
         event.preventDefault();
         open.value = true;
@@ -106,12 +92,10 @@ function onKeydown(event: KeyboardEvent) {
         event.preventDefault();
         open.value = true;
         active.value = Math.max(active.value - 1, 0);
-    } else if (event.key === 'Enter' && open.value) {
+    } else if (event.key === 'Enter' && open.value && active.value >= 0) {
         event.preventDefault();
-        const index = active.value < 0 ? 0 : active.value;
-        const item = matches.value[index];
+        const item = matches.value[active.value];
         if (item) choose(item);
-        else if (canOfferCreate.value) chooseNew();
     } else if (event.key === 'Escape' && open.value) {
         event.preventDefault();
         event.stopPropagation();
@@ -126,7 +110,7 @@ function onKeydown(event: KeyboardEvent) {
             id="expense-item-name"
             role="combobox"
             :value="search"
-            :aria-expanded="open && (matches.length > 0 || canOfferCreate)"
+            :aria-expanded="open && matches.length > 0"
             aria-controls="item-name-options"
             :aria-activedescendant="
                 open && active >= 0 ? `item-option-${active}` : undefined
@@ -145,7 +129,7 @@ function onKeydown(event: KeyboardEvent) {
             @keydown="onKeydown"
         />
         <ul
-            v-if="open && (matches.length || canOfferCreate)"
+            v-if="open && matches.length"
             id="item-name-options"
             role="listbox"
             aria-label="Expense items"
@@ -166,21 +150,6 @@ function onKeydown(event: KeyboardEvent) {
                 @click="choose(item)"
             >
                 {{ item.name }}
-            </li>
-            <li
-                v-if="canOfferCreate"
-                :id="`item-option-${matches.length}`"
-                role="option"
-                :aria-selected="active === matches.length"
-                :class="[
-                    'cursor-pointer px-3 py-2 text-sm',
-                    active === matches.length ? 'bg-accent' : 'hover:bg-accent',
-                ]"
-                @mouseenter="active = matches.length"
-                @mousedown.prevent
-                @click="chooseNew"
-            >
-                Create “{{ search.trim() }}” as a new item
             </li>
         </ul>
     </div>

@@ -3,6 +3,8 @@ import { Link, router, usePage } from '@inertiajs/vue3';
 import { computed, ref } from 'vue';
 import {
     LayoutGrid,
+    CalendarDays,
+    ShoppingBasket,
     ReceiptText,
     Tags,
     MoreHorizontal,
@@ -46,6 +48,18 @@ const mainItems = computed(() =>
 );
 const moreItems = computed(() => {
     const items = [
+        ...((page.props.householdModules ?? []).includes('bills')
+            ? [{ title: 'Monthly bills', href: '/bills', icon: CalendarDays }]
+            : []),
+        ...((page.props.householdModules ?? []).includes('shopping')
+            ? [
+                  {
+                      title: 'Shopping list',
+                      href: '/shopping',
+                      icon: ShoppingBasket,
+                  },
+              ]
+            : []),
         ...((page.props.householdModules ?? []).includes('trash')
             ? [{ title: 'Trash', href: '/trash', icon: Trash2 }]
             : []),

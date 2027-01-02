@@ -19,7 +19,7 @@ defineOptions({
 
 <template>
     <Head title="Registered households" />
-    <main class="mx-auto w-full max-w-6xl space-y-6 px-4 py-8 sm:px-6 lg:px-8">
+    <main class="w-full space-y-6 px-4 py-8 sm:px-6 lg:px-8">
         <header>
             <p
                 class="text-sm font-semibold tracking-wide text-emerald-700 uppercase dark:text-emerald-400"

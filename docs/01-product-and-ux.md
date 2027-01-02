@@ -76,3 +76,14 @@ All proposed screen details are subject to the open product decisions above.
 ### System administration
 
 - System administrators can open Registered households to see household names and their owners, even when they have not joined or created a household. Personal spending and household controls remain restricted to household members and owners respectively.
+
+### Monthly bills and shopping list
+
+- The household owner configures a monthly bill for an expense item in Monthly bills, with a start month, expected amount and due day (default: day 1). Expense items only hold the name and default type. Changes to the expected amount take effect from a chosen month and preserve earlier amounts. Days beyond a month's length fall on its last day. Outstanding previous months remain visible.
+- Payments automatically allocate their total across unpaid months, beginning with the oldest outstanding month by default; the user can select another starting month and review the allocation before saving. One monthly expense is created. Trashing or restoring that expense changes the paid status. Bill payments cannot be edited directly; trash and record them again to correct allocations.
+- Searchable bill and shopping item selectors support creating an item atomically when the user has permission. The shopping list records expected costs. Marking a list entry bought asks for the actual amount and date and creates one occasional expense. Bought entries cannot be purchased twice.
+- New items default to occasional; monthly and unspecified are also available. A monthly item's recurring schedule is configured under Monthly bills.
+- Owners grant access to the new modules and actions in People & permissions. Item restrictions apply to both modules. Paying or buying also requires permission to add expenses.
+- Bill and shopping operations require a connection. Currency conversion includes their planned amounts and bill allocations.
+
+- Monthly expense details show a separate row for each covered month; trashing any row moves the entire linked payment to Trash.

@@ -12,10 +12,11 @@ import {
     DialogTitle,
 } from '@/components/ui/dialog';
 
-type Item = { id: number; name: string };
+type Item = { id: number; name: string; default_type: string };
 defineProps<{ household: { name: string } | null; items: Item[] }>();
 const page = usePage();
-const form = useForm({ name: '' });
+const form = useForm({ name: '', default_type: 'occasional' });
+
 const isOpen = ref(false);
 const editing = ref<number | null>(null);
 const target = ref<Item | null>(null);
@@ -33,6 +34,7 @@ function add() {
 function edit(item: Item) {
     editing.value = item.id;
     form.name = item.name;
+    form.default_type = item.default_type;
     form.clearErrors();
     isOpen.value = true;
 }
@@ -55,7 +57,7 @@ function remove() {
 </script>
 <template>
     <Head title="Expense items" />
-    <main class="mx-auto w-full max-w-5xl space-y-7 px-4 py-8 sm:px-6 lg:px-8">
+    <main class="w-full space-y-7 px-4 py-8 sm:px-6 lg:px-8">
         <header class="flex flex-wrap items-end justify-between gap-4">
             <div>
                 <p
@@ -119,7 +121,12 @@ function remove() {
                     :key="item.id"
                     class="flex flex-wrap items-center justify-between gap-3 py-4"
                 >
-                    <span class="font-medium break-all">{{ item.name }}</span>
+                    <span class="font-medium break-all"
+                        >{{ item.name }}
+                        <small class="ml-2 text-muted-foreground capitalize">{{
+                            item.default_type
+                        }}</small></span
+                    >
                     <div class="flex gap-2">
                         <Button
                             type="button"
@@ -185,6 +192,28 @@ function remove() {
                             placeholder="e.g. Electricity"
                             class="mt-1 w-full rounded-md border bg-background px-3 py-2"
                         /><InputError :message="form.errors.name" />
+                    </div>
+                    <div>
+                        <label for="item-type" class="text-sm font-medium"
+                            >Default type</label
+                        ><select
+                            id="item-type"
+                            v-model="form.default_type"
+                            class="mt-1 w-full rounded-md border bg-background px-3 py-2"
+                        >
+                            <option value="occasional">Occasional</option>
+                            <option
+                                v-if="
+                                    page.props.isHouseholdOwner ||
+                                    form.default_type === 'monthly'
+                                "
+                                value="monthly"
+                            >
+                                Monthly
+                            </option>
+                            <option value="unspecified">Not specified</option>
+                        </select>
+                        <InputError :message="form.errors.default_type" />
                     </div>
                     <div class="flex justify-end gap-3">
                         <Button type="button" variant="outline" @click="close"

@@ -1,6 +1,8 @@
 <?php
 
 use App\Http\Controllers\DashboardController;
+use App\Http\Controllers\MonthlyBillController;
+use App\Http\Controllers\ShoppingListController;
 use App\Http\Controllers\ExpenseController;
 use App\Http\Controllers\ExpenseItemController;
 use App\Http\Controllers\HouseholdController;
@@ -33,6 +35,15 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::post('offline-expenses', [OfflineExpenseController::class, 'store']);
     Route::get('admin/households', [SystemHouseholdController::class, 'index'])->name('admin.households.index');
     Route::middleware(RequireHousehold::class)->group(function () {
+        Route::get('bills', [MonthlyBillController::class, 'index'])->middleware(RequireHouseholdModule::class.':bills')->name('bills.index');
+        Route::post('bills', [MonthlyBillController::class, 'save'])->middleware(RequireHouseholdModule::class.':bills')->name('bills.store');
+        Route::put('bills/{bill}', [MonthlyBillController::class, 'save'])->middleware(RequireHouseholdModule::class.':bills')->name('bills.update');
+        Route::post('bills/{bill}/payments', [MonthlyBillController::class, 'pay'])->middleware(RequireHouseholdPermission::class.':bill_pay')->name('bills.pay');
+        Route::get('shopping', [ShoppingListController::class, 'index'])->middleware(RequireHouseholdModule::class.':shopping')->name('shopping.index');
+        Route::post('shopping', [ShoppingListController::class, 'save'])->middleware(RequireHouseholdPermission::class.':shopping_manage')->name('shopping.store');
+        Route::put('shopping/{shopping}', [ShoppingListController::class, 'save'])->middleware(RequireHouseholdPermission::class.':shopping_manage')->name('shopping.update');
+        Route::post('shopping/{shopping}/buy', [ShoppingListController::class, 'buy'])->middleware(RequireHouseholdPermission::class.':shopping_buy')->name('shopping.buy');
+        Route::delete('shopping/{shopping}', [ShoppingListController::class, 'destroy'])->middleware(RequireHouseholdPermission::class.':shopping_manage')->name('shopping.destroy');
         Route::get('items', [ExpenseItemController::class, 'index'])->middleware(RequireHouseholdModule::class.':items')->name('items.index');
         Route::post('items', [ExpenseItemController::class, 'store'])->middleware(RequireHouseholdPermission::class.':item_create')->name('items.store');
         Route::put('items/{item}', [ExpenseItemController::class, 'update'])->middleware(RequireHouseholdPermission::class.':item_edit')->name('items.update');

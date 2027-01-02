@@ -9,6 +9,7 @@ use App\Support\CurrencyCatalog;
 use App\Support\CurrencyConversion;
 use App\Support\CurrentHousehold;
 use App\Support\HouseholdPermissions;
+use Brick\Math\BigInteger;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -26,6 +27,7 @@ class CurrencyController extends Controller
 
         return Inertia::render('settings/Currency', [
             'household' => $household,
+            'planningCount' => $household ? DB::table('monthly_bills')->where('household_id', $household->id)->count() + DB::table('shopping_list_items')->where('household_id', $household->id)->count() : 0,
             'expenseCount' => $household ? Expense::withTrashed()->where('household_id', $household->id)->when($allowed !== null, fn ($query) => $query->whereIn('expense_item_id', $allowed))->count() : 0,
         ]);
     }
@@ -58,7 +60,8 @@ class CurrencyController extends Controller
             if ($expenses->count() !== (int) $data['expense_count']) {
                 throw ValidationException::withMessages(['currency' => 'The number of expenses changed. Review the updated count and try again.']);
             }
-            if ($expenses->isNotEmpty()) {
+            $plans = DB::table('monthly_bills')->where('household_id', $household->id)->get()->map(fn ($r) => ['table' => 'monthly_bills', 'row' => $r])->concat(DB::table('shopping_list_items')->where('household_id', $household->id)->get()->map(fn ($r) => ['table' => 'shopping_list_items', 'row' => $r]));
+            if ($expenses->isNotEmpty() || $plans->isNotEmpty()) {
                 if (! ($data['confirmation'] ?? false)) {
                     throw ValidationException::withMessages(['confirmation' => 'Confirm the conversion before continuing.']);
                 }
@@ -79,12 +82,42 @@ class CurrencyController extends Controller
                     if ($converted === null) {
                         throw ValidationException::withMessages(['rate' => 'This rate would round an expense to zero or exceed the supported amount. No changes were made.']);
                     }
+                    $allocations = DB::table('bill_payment_allocations')->where('expense_id', $expense->id)->get();
+                    if ($allocations->isNotEmpty()) {
+                        $sum = BigInteger::zero();
+                        foreach ($allocations as $allocation) {
+                            $part = CurrencyConversion::convert($allocation->amount, $household->currency, $data['currency'], $rate);
+                            if ($part === null) {
+                                throw ValidationException::withMessages(['rate' => 'The rate cannot represent a bill allocation. No changes were made.']);
+                            }
+                            DB::table('bill_payment_allocations')->where('id', $allocation->id)->update(['amount' => $part]);
+                            $sum = $sum->plus($part);
+                        }
+                        $converted = (string) $sum;
+                        if (strlen($converted) > 15) {
+                            throw ValidationException::withMessages(['rate' => 'The converted payment is too large. No changes were made.']);
+                        }
+                    }
                     DB::table('currency_conversion_entries')->insert([
                         'currency_conversion_id' => $conversion, 'expense_id' => $expense->id,
                         'old_amount' => $expense->amount, 'new_amount' => $converted,
                         'was_trashed' => $expense->trashed(),
                     ]);
                     $expense->forceFill(['amount' => $converted, 'currency' => $data['currency']])->save();
+                }
+                foreach (DB::table('bill_amount_periods')->whereIn('monthly_bill_id', DB::table('monthly_bills')->where('household_id', $household->id)->select('id'))->get() as $period) {
+                    $periodAmount = CurrencyConversion::convert((string) $period->amount, $household->currency, $data['currency'], $rate);
+                    if ($periodAmount === null) {
+                        throw ValidationException::withMessages(['rate' => 'The rate cannot represent a monthly amount. No changes were made.']);
+                    }
+                    DB::table('bill_amount_periods')->where('id', $period->id)->update(['amount' => $periodAmount]);
+                }
+                foreach ($plans as $plan) {
+                    $converted = CurrencyConversion::convert((string) $plan['row']->expected_amount, $household->currency, $data['currency'], $rate);
+                    if ($converted === null) {
+                        throw ValidationException::withMessages(['rate' => 'The rate cannot represent a planned amount. No changes were made.']);
+                    }
+                    DB::table($plan['table'])->where('id', $plan['row']->id)->update(['expected_amount' => $converted]);
                 }
             }
             $household->update(['currency' => $data['currency']]);

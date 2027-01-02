@@ -10,11 +10,12 @@ class HouseholdPermissions
 {
     public const MODULES = [
         'dashboard' => 'Dashboard', 'expenses' => 'Expenses', 'items' => 'Expense items',
-        'trash' => 'Trash', 'household' => 'Household settings',
+        'bills' => 'Monthly bills', 'shopping' => 'Shopping list', 'trash' => 'Trash', 'household' => 'Household settings',
     ];
 
     public const ACTION_MODULES = [
         'expense_create' => 'expenses', 'expense_edit' => 'expenses', 'expense_trash' => 'expenses',
+        'bill_pay' => 'bills', 'shopping_manage' => 'shopping', 'shopping_buy' => 'shopping',
         'expense_restore' => 'trash', 'item_create' => 'items', 'item_edit' => 'items', 'item_delete' => 'items',
     ];
 
@@ -62,6 +63,9 @@ class HouseholdPermissions
     }
 
     public const LABELS = [
+        'bill_pay' => 'Pay monthly bills',
+        'shopping_manage' => 'Manage shopping list',
+        'shopping_buy' => 'Mark shopping as bought',
         'expense_create' => 'Add expenses',
         'expense_edit' => 'Edit expenses',
         'expense_trash' => 'Move expenses to Trash',

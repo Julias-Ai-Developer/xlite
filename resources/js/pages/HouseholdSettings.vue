@@ -34,7 +34,7 @@ defineOptions({
 <template>
     <Head title="Household settings" />
 
-    <main class="mx-auto w-full max-w-6xl px-4 py-8 sm:px-6 lg:px-8">
+    <main class="w-full px-4 py-8 sm:px-6 lg:px-8">
         <div class="max-w-2xl">
             <p
                 class="text-sm font-semibold tracking-wide text-emerald-700 uppercase dark:text-emerald-400"

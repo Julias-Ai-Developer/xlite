@@ -73,9 +73,16 @@ const label = computed(() => {
         return pending.value ? `Offline · ${pending.value} pending` : 'Offline';
     if (needsAttention.value) return 'Sync needs attention';
     if (pending.value) return `${pending.value} pending`;
-    return 'Sync';
+    return 'Synced';
 });
-watch(() => page.props.auth.user?.id, updatePending);
+watch(
+    () => [
+        page.props.auth.user?.id,
+        page.props.activeHouseholdId,
+        page.props.householdAllowedItemIds,
+    ],
+    updatePending,
+);
 onMounted(() => {
     updatePending();
     window.addEventListener('storage', updatePending);
@@ -102,10 +109,10 @@ onUnmounted(() => {
 <template>
     <button
         type="button"
+        :aria-label="`Sync status: ${label}. ${online ? 'Sync now' : 'Reconnect to sync'}`"
+        :title="online ? `Sync now · ${label}` : 'Reconnect to sync'"
         :disabled="!online || syncing"
-        :title="online ? 'Sync pending expenses' : 'Reconnect to sync'"
-        :aria-label="label"
-        class="inline-flex max-w-36 min-w-0 items-center gap-2 rounded-md border px-3 py-2 text-sm font-medium text-muted-foreground hover:bg-accent hover:text-foreground disabled:cursor-not-allowed disabled:opacity-70 sm:max-w-none"
+        class="relative inline-flex min-h-11 min-w-11 items-center justify-center gap-2 rounded-md border px-2 text-sm font-medium text-muted-foreground hover:bg-accent hover:text-foreground disabled:cursor-not-allowed disabled:opacity-70 sm:px-3"
         @click="requestSync"
     >
         <RefreshCw
@@ -113,6 +120,13 @@ onUnmounted(() => {
             :class="{ 'animate-spin': syncing }"
             aria-hidden="true"
         />
-        <span class="truncate" aria-live="polite">{{ label }}</span>
+        <span class="hidden max-w-36 truncate sm:inline" aria-live="polite">{{
+            label
+        }}</span>
+        <span
+            v-if="pending || needsAttention || !online || connectionFailed"
+            class="absolute top-1.5 right-1.5 size-2 rounded-full bg-amber-500 sm:hidden"
+            aria-hidden="true"
+        />
     </button>
 </template>

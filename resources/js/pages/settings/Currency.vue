@@ -22,6 +22,7 @@ const props = defineProps<{
         pivot: { role: string };
     } | null;
     expenseCount: number;
+    planningCount: number;
 }>();
 const form = useForm({
     household_id: props.household?.id ?? 0,
@@ -65,7 +66,8 @@ watch(
 );
 function requestSave() {
     form.clearErrors();
-    if (props.expenseCount > 0) confirmationOpen.value = true;
+    if (props.expenseCount + props.planningCount > 0)
+        confirmationOpen.value = true;
     else save();
 }
 function save() {
@@ -135,7 +137,10 @@ defineOptions({
                     Only the household owner can change its currency.
                 </p>
                 <template v-else
-                    ><div v-if="changed && expenseCount > 0" class="space-y-2">
+                    ><div
+                        v-if="changed && expenseCount + planningCount > 0"
+                        class="space-y-2"
+                    >
                         <label for="exchange-rate" class="text-sm font-medium"
                             >Exchange rate: 1 {{ household.currency }} = how
                             many {{ form.currency }}?</label
@@ -152,7 +157,10 @@ defineOptions({
                             Enter the rate as a positive decimal, without
                             commas. It applies to {{ expenseCount }} active and
                             trashed
-                            {{ expenseCount === 1 ? 'expense' : 'expenses' }}.
+                            {{
+                                expenseCount === 1 ? 'expense' : 'expenses'
+                            }}
+                            and {{ planningCount }} planned amounts.
                         </p>
                         <InputError :message="form.errors.rate" />
                     </div>
@@ -177,9 +185,12 @@ defineOptions({
                         ><DialogTitle>Convert household expenses?</DialogTitle
                         ><DialogDescription
                             >Convert {{ expenseCount }} active and trashed
-                            {{ expenseCount === 1 ? 'expense' : 'expenses' }}
-                            from {{ household.currency }} to
-                            {{ form.currency }} at 1 {{ household.currency }} =
+                            {{
+                                expenseCount === 1 ? 'expense' : 'expenses'
+                            }}
+                            and {{ planningCount }} planned amounts from
+                            {{ household.currency }} to {{ form.currency }} at 1
+                            {{ household.currency }} =
                             {{ form.rate }}
                             {{ form.currency }}.</DialogDescription
                         ></DialogHeader
