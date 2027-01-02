@@ -233,7 +233,7 @@ async function prepareOfflinePage() {
             styles,
         });
         await navigator.serviceWorker.ready;
-        const cache = await caches.open('xlite-offline-v9');
+        const cache = await caches.open('xlite-offline-v11');
         await cache.addAll([...new Set([...scripts, ...styles, ...resources])]);
         if (
             page.component === 'Expenses' &&
