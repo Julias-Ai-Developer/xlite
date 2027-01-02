@@ -34,12 +34,17 @@ class ExpenseController extends Controller
 
         // Page item groups in the database before loading their payment details.
         $legacyName = "LOWER(COALESCE(NULLIF(TRIM(expenses.description), ''), categories.name, 'Unnamed expense'))";
-        $groupRows = (clone $query)->leftJoin('categories', 'categories.id', '=', 'expenses.category_id')
-            ->selectRaw("expenses.expense_item_id, CASE WHEN expenses.expense_item_id IS NULL THEN $legacyName ELSE NULL END as legacy_name, MAX(expenses.expense_date) as latest_date, MAX(expenses.id) as latest_id, COUNT(*) as payment_count, SUM(expenses.amount) as group_total")
-            ->groupBy('expenses.expense_item_id')->groupByRaw("CASE WHEN expenses.expense_item_id IS NULL THEN $legacyName ELSE NULL END")
+        // Compute the legacy name before grouping so MySQL strict mode sees it
+        // as a grouped column rather than re-evaluating an expression.
+        $groupSource = (clone $query)->leftJoin('categories', 'categories.id', '=', 'expenses.category_id')
+            ->selectRaw("expenses.expense_item_id, CASE WHEN expenses.expense_item_id IS NULL THEN $legacyName ELSE NULL END as legacy_name, expenses.expense_date, expenses.id, expenses.amount");
+        $groupRows = DB::query()->fromSub($groupSource->toBase(), 'expense_groups')
+            ->select('expense_item_id', 'legacy_name')
+            ->selectRaw('MAX(expense_date) as latest_date, MAX(id) as latest_id, COUNT(*) as payment_count, SUM(amount) as group_total')
+            ->groupBy('expense_item_id', 'legacy_name')
             ->orderByDesc('latest_date')->orderByDesc('latest_id');
         $currentPage = LengthAwarePaginator::resolveCurrentPage();
-        $groupPage = $groupRows->toBase()->paginate(20, ['*'], 'page', $currentPage);
+        $groupPage = $groupRows->paginate(20, ['*'], 'page', $currentPage);
         $ids = $groupPage->getCollection()->pluck('expense_item_id')->filter(fn ($id) => $id !== null)->all();
         $legacyNames = $groupPage->getCollection()->whereNull('expense_item_id')->pluck('legacy_name')->all();
         $selected = (clone $query)->leftJoin('categories', 'categories.id', '=', 'expenses.category_id')

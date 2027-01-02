@@ -1,6 +1,7 @@
 <?php
 
 use App\Models\BillPaymentAllocation;
+use App\Models\Category;
 use App\Models\Expense;
 use App\Models\ExpenseItem;
 use App\Models\Household;
@@ -164,4 +165,19 @@ test('monthly allocations stay together when payment history is paginated', func
         ->assertOk()->assertJsonPath('total', 21)->assertJsonCount(2, 'entries')
         ->assertJsonPath('entries.0.id', $payment->id)->assertJsonPath('entries.1.id', $payment->id)
         ->assertJsonPath('entries.0.covered_month_count', 2)->assertJsonPath('entries.1.covered_month_count', 2);
+});
+
+test('expense groups combine legacy names and item records correctly with strict-compatible grouping', function () {
+    [$owner, $home] = auditHome();
+    $item = ExpenseItem::create(['household_id' => $home->id, 'name' => 'Milk', 'name_key' => 'milk']);
+    $category = Category::create(['household_id' => $home->id, 'name' => 'Legacy food']);
+    $base = ['household_id' => $home->id, 'created_by' => $owner->id, 'currency' => 'UGX', 'expense_date' => '2027-01-02'];
+    Expense::create([...$base, 'expense_item_id' => $item->id, 'description' => 'Milk', 'amount' => '100']);
+    Expense::create([...$base, 'expense_item_id' => $item->id, 'description' => 'Old milk name', 'amount' => '200']);
+    Expense::create([...$base, 'description' => null, 'category_id' => $category->id, 'amount' => '300']);
+    Expense::create([...$base, 'description' => 'Legacy food', 'amount' => '400']);
+    $this->actingAs($owner)->withSession(['household_id' => $home->id])->get('/expenses?period=all')
+        ->assertInertia(fn (Assert $page) => $page->where('expenses.total', 2)->where('total', '1000')
+            ->where('expenses.data.0.payment_count', 2)->where('expenses.data.0.amount', '700')
+            ->where('expenses.data.1.payment_count', 2)->where('expenses.data.1.amount', '300'));
 });
