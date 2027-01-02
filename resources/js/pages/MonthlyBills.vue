@@ -75,8 +75,17 @@ const showBill = ref(false);
 const paying = ref<Bill | null>(null);
 const ending = ref<Bill | null>(null);
 const endForm = useForm({ end_month: '' });
-function openEnd(b: Bill) { ending.value = b; endForm.clearErrors(); endForm.end_month = b.end_month?.slice(0,7) ?? props.month; }
-function saveEnd() { if (ending.value) endForm.patch(`/bills/${ending.value.id}/end`, { onSuccess: () => ending.value = null }); }
+function openEnd(b: Bill) {
+    ending.value = b;
+    endForm.clearErrors();
+    endForm.end_month = b.end_month?.slice(0, 7) ?? props.month;
+}
+function saveEnd() {
+    if (ending.value)
+        endForm.patch(`/bills/${ending.value.id}/end`, {
+            onSuccess: () => (ending.value = null),
+        });
+}
 
 const bill = useForm({
     household_id: props.household.id,
@@ -159,7 +168,11 @@ const preview = computed(() => {
     let month = payment.start_month;
     const rows: { month: string; amount: string }[] = [];
     for (let i = 0; i < 120 && left > 0n; i++, month = nextMonth(month)) {
-        if (paying.value.end_month && month > paying.value.end_month.slice(0, 7)) break;
+        if (
+            paying.value.end_month &&
+            month > paying.value.end_month.slice(0, 7)
+        )
+            break;
         const remaining =
             dueFor(paying.value, month) -
             BigInt(paying.value.paid_months[`${month}-01`] ?? '0');
@@ -294,9 +307,15 @@ function pay() {
                         variant="outline"
                         @click="openBill(b)"
                         >Edit</Button
-                    ><Button v-if="page.props.isHouseholdOwner" variant="outline" @click="openEnd(b)">{{ b.end_month ? 'Change end' : 'End bill' }}</Button><Button
+                    ><Button
+                        v-if="page.props.isHouseholdOwner"
+                        variant="outline"
+                        @click="openEnd(b)"
+                        >{{ b.end_month ? 'Change end' : 'End bill' }}</Button
+                    ><Button
                         v-if="
-                            b.status !== 'Not started' && b.next_unpaid_month !== null &&
+                            b.status !== 'Not started' &&
+                            b.next_unpaid_month !== null &&
                             page.props.householdPermissions.includes(
                                 'bill_pay',
                             ) &&
@@ -310,7 +329,36 @@ function pay() {
                 </div>
             </article>
         </div>
-        <Dialog :open="!!ending" @update:open="v => { if (!v) ending = null }"><DialogContent><DialogHeader><DialogTitle>End {{ ending?.item.name }}</DialogTitle><DialogDescription>The bill remains due through the selected month. Previous payments and unpaid balances are kept. Clear the month to reactivate it.</DialogDescription></DialogHeader><form class="space-y-4" @submit.prevent="saveEnd"><div><label for="bill-end-month">Final month</label><input id="bill-end-month" v-model="endForm.end_month" type="month" class="mt-1 w-full rounded-md border bg-background px-3 py-2" /><InputError :message="endForm.errors.end_month" /></div><Button :disabled="endForm.processing">Save</Button></form></DialogContent></Dialog>
+        <Dialog
+            :open="!!ending"
+            @update:open="
+                (v) => {
+                    if (!v) ending = null;
+                }
+            "
+            ><DialogContent
+                ><DialogHeader
+                    ><DialogTitle>End {{ ending?.item.name }}</DialogTitle
+                    ><DialogDescription
+                        >The bill remains due through the selected month.
+                        Previous payments and unpaid balances are kept. Clear
+                        the month to reactivate it.</DialogDescription
+                    ></DialogHeader
+                >
+                <form class="space-y-4" @submit.prevent="saveEnd">
+                    <div>
+                        <label for="bill-end-month">Final month</label
+                        ><input
+                            id="bill-end-month"
+                            v-model="endForm.end_month"
+                            type="month"
+                            class="mt-1 w-full rounded-md border bg-background px-3 py-2"
+                        /><InputError :message="endForm.errors.end_month" />
+                    </div>
+                    <Button :disabled="endForm.processing">Save</Button>
+                </form></DialogContent
+            ></Dialog
+        >
         <Dialog v-model:open="showBill"
             ><DialogContent
                 ><DialogHeader

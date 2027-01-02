@@ -37,7 +37,11 @@ const props = defineProps<{
     household: { id: number; name: string; currency: string };
     items: { id: number; name: string }[];
     shopping: Row[];
-    shoppingPages: { current_page: number; last_page: number; links: { url: string | null; label: string; active: boolean }[] };
+    shoppingPages: {
+        current_page: number;
+        last_page: number;
+        links: { url: string | null; label: string; active: boolean }[];
+    };
 }>();
 const page = usePage();
 const digits = currencyDigits(props.household.currency, page.props.currencies);
@@ -229,10 +233,25 @@ function savePurchase() {
                 </div>
             </article>
         </div>
-        <nav v-if="shoppingPages.last_page > 1" aria-label="Shopping pages" class="flex flex-wrap gap-2">
+        <nav
+            v-if="shoppingPages.last_page > 1"
+            aria-label="Shopping pages"
+            class="flex flex-wrap gap-2"
+        >
             <template v-for="link in shoppingPages.links" :key="link.label">
-                <Link v-if="link.url" :href="link.url" :aria-current="link.active ? 'page' : undefined" class="rounded-md border px-3 py-2 text-sm" :class="{ 'bg-emerald-700 text-white': link.active }" v-html="link.label" />
-                <span v-else class="rounded-md border px-3 py-2 text-sm text-muted-foreground" v-html="link.label" />
+                <Link
+                    v-if="link.url"
+                    :href="link.url"
+                    :aria-current="link.active ? 'page' : undefined"
+                    class="rounded-md border px-3 py-2 text-sm"
+                    :class="{ 'bg-emerald-700 text-white': link.active }"
+                    v-html="link.label"
+                />
+                <span
+                    v-else
+                    class="rounded-md border px-3 py-2 text-sm text-muted-foreground"
+                    v-html="link.label"
+                />
             </template>
         </nav>
         <Dialog

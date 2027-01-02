@@ -107,23 +107,49 @@ const pendingRemoval = ref<PendingExpense | null>(null);
 const pendingError = ref('');
 async function removePending() {
     const entry = pendingRemoval.value;
-    if (!entry || entry.user_id !== page.props.auth.user?.id || entry.household_id !== props.household?.id) return;
+    if (
+        !entry ||
+        entry.user_id !== page.props.auth.user?.id ||
+        entry.household_id !== props.household?.id
+    )
+        return;
     const remove = () => {
         const key = `xlite-offline-entry:${entry.id}`;
         const current = localStorage.getItem(key);
-        if (!current) { pendingError.value = 'This entry has already synced. Refresh the page.'; return; }
+        if (!current) {
+            pendingError.value =
+                'This entry has already synced. Refresh the page.';
+            return;
+        }
         const parsed = JSON.parse(current) as PendingExpense;
-        if (parsed.user_id !== entry.user_id || parsed.household_id !== entry.household_id) return;
+        if (
+            parsed.user_id !== entry.user_id ||
+            parsed.household_id !== entry.household_id
+        )
+            return;
         localStorage.removeItem(key);
         pendingRemoval.value = null;
         window.dispatchEvent(new Event('xlite-offline-updated'));
     };
     try {
         if (navigator.locks) {
-            await navigator.locks.request('xlite-offline-sync', { ifAvailable: true }, lock => { if (lock) remove(); else pendingError.value = 'Sync is running. Try again when it finishes.'; });
+            await navigator.locks.request(
+                'xlite-offline-sync',
+                { ifAvailable: true },
+                (lock) => {
+                    if (lock) remove();
+                    else
+                        pendingError.value =
+                            'Sync is running. Try again when it finishes.';
+                },
+            );
         } else if (!navigator.onLine) remove();
-        else pendingError.value = 'Disconnect briefly to remove this entry safely on this browser.';
-    } catch { pendingError.value = 'Could not remove this entry from this device.'; }
+        else
+            pendingError.value =
+                'Disconnect briefly to remove this entry safely on this browser.';
+    } catch {
+        pendingError.value = 'Could not remove this entry from this device.';
+    }
 }
 
 const offline = ref(
@@ -573,8 +599,19 @@ function money(amount: string) {
                     <p class="mt-2 font-medium text-amber-700">
                         {{ entry.error ? 'Needs attention' : 'Pending sync' }}
                     </p>
-                    <p v-if="entry.error" class="mt-1 text-xs">{{ entry.error }}</p>
-                    <Button variant="outline" size="sm" class="mt-3" @click="pendingError = ''; pendingRemoval = entry">Remove pending entry</Button>
+                    <p v-if="entry.error" class="mt-1 text-xs">
+                        {{ entry.error }}
+                    </p>
+                    <Button
+                        variant="outline"
+                        size="sm"
+                        class="mt-3"
+                        @click="
+                            pendingError = '';
+                            pendingRemoval = entry;
+                        "
+                        >Remove pending entry</Button
+                    >
                 </article>
             </div>
             <div class="mt-4 hidden overflow-x-auto rounded-lg border sm:block">
@@ -584,7 +621,8 @@ function money(amount: string) {
                             <th class="px-4 py-3">Item</th>
                             <th class="px-4 py-3">Date</th>
                             <th class="px-4 py-3">Amount</th>
-                            <th class="px-4 py-3">Status</th><th class="px-4 py-3">Action</th>
+                            <th class="px-4 py-3">Status</th>
+                            <th class="px-4 py-3">Action</th>
                         </tr>
                     </thead>
                     <tbody class="divide-y">
@@ -612,13 +650,52 @@ function money(amount: string) {
                                 <p v-if="entry.error" class="mt-1 text-xs">
                                     {{ entry.error }}
                                 </p>
-                            </td><td class="px-4 py-3"><Button variant="outline" size="sm" @click="pendingError = ''; pendingRemoval = entry">Remove</Button></td>
+                            </td>
+                            <td class="px-4 py-3">
+                                <Button
+                                    variant="outline"
+                                    size="sm"
+                                    @click="
+                                        pendingError = '';
+                                        pendingRemoval = entry;
+                                    "
+                                    >Remove</Button
+                                >
+                            </td>
                         </tr>
                     </tbody>
                 </table>
             </div>
         </section>
-        <Dialog :open="!!pendingRemoval" @update:open="v => { if (!v) pendingRemoval = null }"><DialogContent><DialogHeader><DialogTitle>Remove pending expense?</DialogTitle><DialogDescription>This removes the unsynced entry from this device. To correct it, remove it and record the expense again. Any expense already synced to the household is not deleted.</DialogDescription></DialogHeader><p v-if="pendingError" class="text-sm text-destructive">{{ pendingError }}</p><div class="flex justify-end gap-2"><Button variant="outline" @click="pendingRemoval = null">Cancel</Button><Button variant="destructive" @click="removePending">Remove pending entry</Button></div></DialogContent></Dialog>
+        <Dialog
+            :open="!!pendingRemoval"
+            @update:open="
+                (v) => {
+                    if (!v) pendingRemoval = null;
+                }
+            "
+            ><DialogContent
+                ><DialogHeader
+                    ><DialogTitle>Remove pending expense?</DialogTitle
+                    ><DialogDescription
+                        >This removes the unsynced entry from this device. To
+                        correct it, remove it and record the expense again. Any
+                        expense already synced to the household is not
+                        deleted.</DialogDescription
+                    ></DialogHeader
+                >
+                <p v-if="pendingError" class="text-sm text-destructive">
+                    {{ pendingError }}
+                </p>
+                <div class="flex justify-end gap-2">
+                    <Button variant="outline" @click="pendingRemoval = null"
+                        >Cancel</Button
+                    ><Button variant="destructive" @click="removePending"
+                        >Remove pending entry</Button
+                    >
+                </div></DialogContent
+            ></Dialog
+        >
         <div class="space-y-6">
             <section
                 aria-labelledby="history-heading"

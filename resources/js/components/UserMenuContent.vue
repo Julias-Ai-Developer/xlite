@@ -18,9 +18,14 @@ type Props = {
     user: User;
 };
 
-const offline = ref(!navigator.onLine || document.documentElement.dataset.offlineShell === 'true');
+const offline = ref(
+    !navigator.onLine ||
+        document.documentElement.dataset.offlineShell === 'true',
+);
 function updateConnectivity() {
-    offline.value = !navigator.onLine || document.documentElement.dataset.offlineShell === 'true';
+    offline.value =
+        !navigator.onLine ||
+        document.documentElement.dataset.offlineShell === 'true';
 }
 onMounted(() => {
     window.addEventListener('online', updateConnectivity);
@@ -58,11 +63,17 @@ defineProps<Props>();
                 Profile settings
             </Link>
         </DropdownMenuItem>
-        <DropdownMenuItem v-else disabled><Settings class="mr-2 h-4 w-4" />Profile settings</DropdownMenuItem>
+        <DropdownMenuItem v-else disabled
+            ><Settings class="mr-2 h-4 w-4" />Profile settings</DropdownMenuItem
+        >
         <DropdownMenuItem v-if="!offline" :as-child="true">
-            <Link class="block w-full cursor-pointer" :href="editSecurity()"><ShieldCheck class="mr-2 h-4 w-4" />Security</Link>
+            <Link class="block w-full cursor-pointer" :href="editSecurity()"
+                ><ShieldCheck class="mr-2 h-4 w-4" />Security</Link
+            >
         </DropdownMenuItem>
-        <DropdownMenuItem v-else disabled><ShieldCheck class="mr-2 h-4 w-4" />Security</DropdownMenuItem>
+        <DropdownMenuItem v-else disabled
+            ><ShieldCheck class="mr-2 h-4 w-4" />Security</DropdownMenuItem
+        >
     </DropdownMenuGroup>
     <DropdownMenuSeparator />
     <DropdownMenuItem v-if="!offline" :as-child="true">
@@ -77,6 +88,10 @@ defineProps<Props>();
             Log out
         </Link>
     </DropdownMenuItem>
-    <DropdownMenuItem v-else disabled><LogOut class="mr-2 h-4 w-4" />Log out</DropdownMenuItem>
-    <p v-if="offline" class="px-2 py-2 text-xs text-muted-foreground">Reconnect to manage your account or log out.</p>
+    <DropdownMenuItem v-else disabled
+        ><LogOut class="mr-2 h-4 w-4" />Log out</DropdownMenuItem
+    >
+    <p v-if="offline" class="px-2 py-2 text-xs text-muted-foreground">
+        Reconnect to manage your account or log out.
+    </p>
 </template>

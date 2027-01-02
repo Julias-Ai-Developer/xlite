@@ -62,7 +62,9 @@ function startSync() {
     syncing.value = true;
     syncFailed.value = false;
 }
-function markSyncFailed() { syncFailed.value = true; }
+function markSyncFailed() {
+    syncFailed.value = true;
+}
 function finishSync() {
     syncing.value = false;
     updatePending();
@@ -129,7 +131,13 @@ onUnmounted(() => {
             label
         }}</span>
         <span
-            v-if="pending || needsAttention || syncFailed || !online || connectionFailed"
+            v-if="
+                pending ||
+                needsAttention ||
+                syncFailed ||
+                !online ||
+                connectionFailed
+            "
             class="absolute top-1.5 right-1.5 size-2 rounded-full bg-amber-500 sm:hidden"
             aria-hidden="true"
         />

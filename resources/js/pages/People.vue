@@ -87,7 +87,16 @@ function saveRole() {
 }
 const removeMemberTarget = ref<Member | null>(null);
 const removeMemberForm = useForm({});
-function removeMember() { if (removeMemberTarget.value) removeMemberForm.delete(`/households/${props.household.id}/people/${removeMemberTarget.value.id}`, { preserveScroll: true, onSuccess: () => removeMemberTarget.value = null }); }
+function removeMember() {
+    if (removeMemberTarget.value)
+        removeMemberForm.delete(
+            `/households/${props.household.id}/people/${removeMemberTarget.value.id}`,
+            {
+                preserveScroll: true,
+                onSuccess: () => (removeMemberTarget.value = null),
+            },
+        );
+}
 const deleteTarget = ref<Role | null>(null);
 const deleteForm = useForm<{ role?: string }>({});
 function deleteRole() {
@@ -286,13 +295,23 @@ function assignedPeople(role: Role): string {
                             }}
                         </p>
                     </div>
-                    <div v-if="member.pivot.role !== 'owner'" class="flex flex-wrap gap-2"><Button
+                    <div
                         v-if="member.pivot.role !== 'owner'"
-                        type="button"
-                        variant="outline"
-                        @click="editMember(member)"
-                        >Manage access</Button
-                    ><Button variant="outline" class="text-destructive" @click="removeMemberTarget = member">Remove</Button></div>
+                        class="flex flex-wrap gap-2"
+                    >
+                        <Button
+                            v-if="member.pivot.role !== 'owner'"
+                            type="button"
+                            variant="outline"
+                            @click="editMember(member)"
+                            >Manage access</Button
+                        ><Button
+                            variant="outline"
+                            class="text-destructive"
+                            @click="removeMemberTarget = member"
+                            >Remove</Button
+                        >
+                    </div>
                 </li>
             </ul>
             <form
@@ -558,7 +577,35 @@ function assignedPeople(role: Role): string {
                 </form></DialogContent
             ></Dialog
         >
-        <Dialog :open="!!removeMemberTarget" @update:open="v => { if (!v) removeMemberTarget = null }"><DialogContent><DialogHeader><DialogTitle>Remove {{ removeMemberTarget?.name }}?</DialogTitle><DialogDescription>This removes their access to this household. Their existing expenses remain in the household.</DialogDescription></DialogHeader><div class="flex justify-end gap-2"><Button variant="outline" @click="removeMemberTarget = null">Cancel</Button><Button variant="destructive" :disabled="removeMemberForm.processing" @click="removeMember">Remove member</Button></div></DialogContent></Dialog>
+        <Dialog
+            :open="!!removeMemberTarget"
+            @update:open="
+                (v) => {
+                    if (!v) removeMemberTarget = null;
+                }
+            "
+            ><DialogContent
+                ><DialogHeader
+                    ><DialogTitle
+                        >Remove {{ removeMemberTarget?.name }}?</DialogTitle
+                    ><DialogDescription
+                        >This removes their access to this household. Their
+                        existing expenses remain in the
+                        household.</DialogDescription
+                    ></DialogHeader
+                >
+                <div class="flex justify-end gap-2">
+                    <Button variant="outline" @click="removeMemberTarget = null"
+                        >Cancel</Button
+                    ><Button
+                        variant="destructive"
+                        :disabled="removeMemberForm.processing"
+                        @click="removeMember"
+                        >Remove member</Button
+                    >
+                </div></DialogContent
+            ></Dialog
+        >
         <Dialog
             :open="memberTarget !== null"
             @update:open="

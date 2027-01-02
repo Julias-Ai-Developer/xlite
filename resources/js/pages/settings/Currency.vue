@@ -157,9 +157,7 @@ defineOptions({
                             Enter the rate as a positive decimal, without
                             commas. It applies to {{ expenseCount }} active and
                             trashed
-                            {{
-                                expenseCount === 1 ? 'expense' : 'expenses'
-                            }}
+                            {{ expenseCount === 1 ? 'expense' : 'expenses' }}
                             and {{ planningCount }} planned amounts.
                         </p>
                         <InputError :message="form.errors.rate" />
@@ -185,9 +183,7 @@ defineOptions({
                         ><DialogTitle>Convert household expenses?</DialogTitle
                         ><DialogDescription
                             >Convert {{ expenseCount }} active and trashed
-                            {{
-                                expenseCount === 1 ? 'expense' : 'expenses'
-                            }}
+                            {{ expenseCount === 1 ? 'expense' : 'expenses' }}
                             and {{ planningCount }} planned amounts from
                             {{ household.currency }} to {{ form.currency }} at 1
                             {{ household.currency }} =
