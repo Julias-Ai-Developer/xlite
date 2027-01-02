@@ -23,7 +23,25 @@ class ShoppingListController extends Controller
         $household = CurrentHousehold::get($request);
         $allowed = HouseholdPermissions::allowedItems($household, $request->user());
 
-        return Inertia::render('ShoppingList', ['household' => $household, 'items' => ExpenseItem::where('household_id', $household->id)->where('default_type', '!=', 'monthly')->when($allowed !== null, fn ($q) => $q->whereIn('id', $allowed))->orderBy('name')->get(['id', 'name']), 'shopping' => ShoppingListItem::where('household_id', $household->id)->whereHas('item', fn ($q) => $q->where('default_type', '!=', 'monthly'))->when($allowed !== null, fn ($q) => $q->whereIn('expense_item_id', $allowed))->with(['item:id,name', 'expense:id,amount,expense_date,deleted_at,description'])->orderBy('bought_at')->latest('id')->get()]);
+        $query = ShoppingListItem::where('shopping_list_items.household_id', $household->id)
+            ->whereHas('item', fn ($q) => $q->where('default_type', '!=', 'monthly'))
+            ->when($allowed !== null, fn ($q) => $q->whereIn('shopping_list_items.expense_item_id', $allowed));
+        $groups = (clone $query)->join('expense_items', 'expense_items.id', '=', 'shopping_list_items.expense_item_id')
+            ->select('shopping_list_items.expense_item_id', 'expense_items.name')
+            ->selectRaw('MAX(CASE WHEN shopping_list_items.bought_at IS NULL THEN 1 ELSE 0 END) as has_active')
+            ->groupBy('shopping_list_items.expense_item_id', 'expense_items.name')
+            ->orderByDesc('has_active')->orderBy('expense_items.name')->orderBy('shopping_list_items.expense_item_id')
+            ->paginate(20)->withQueryString();
+        $shopping = (clone $query)->whereIn('shopping_list_items.expense_item_id', $groups->getCollection()->pluck('expense_item_id'))
+            ->with(['item:id,name', 'expense:id,amount,expense_date,deleted_at,description'])
+            ->orderBy('bought_at')->latest('id')->get();
+
+        return Inertia::render('ShoppingList', [
+            'household' => $household,
+            'items' => ExpenseItem::where('household_id', $household->id)->where('default_type', '!=', 'monthly')->when($allowed !== null, fn ($q) => $q->whereIn('id', $allowed))->orderBy('name')->get(['id', 'name']),
+            'shopping' => $shopping,
+            'shoppingPages' => ['current_page' => $groups->currentPage(), 'last_page' => $groups->lastPage(), 'links' => $groups->linkCollection()],
+        ]);
     }
 
     public function save(Request $request, ?ShoppingListItem $shopping = null)

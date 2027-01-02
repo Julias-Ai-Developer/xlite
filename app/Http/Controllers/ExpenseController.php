@@ -30,19 +30,19 @@ class ExpenseController extends Controller
         $filters = $request->validate(['search' => ['nullable', 'string', 'max:100'], 'period' => ['nullable', Rule::in(['month', 'all', 'today', 'yesterday', 'custom'])], 'month' => ['nullable', 'date_format:Y-m'], 'from' => ['nullable', 'date_format:Y-m-d'], 'to' => ['nullable', 'date_format:Y-m-d', 'after_or_equal:from']]);
         $filters['period'] = $filters['period'] ?? (isset($filters['from']) || isset($filters['to']) ? 'custom' : 'month');
         $filters['month'] = $filters['month'] ?? now()->format('Y-m');
-        $query = Expense::query()->where('household_id', $household?->id);
+        $query = Expense::query()->where('expenses.household_id', $household?->id);
         $allowed = HouseholdPermissions::allowedItems($household, $request->user());
         if ($allowed !== null) {
-            $query->whereIn('expense_item_id', $allowed);
+            $query->whereIn('expenses.expense_item_id', $allowed);
         }
         if (! empty($filters['search'])) {
             $term = '%'.str_replace(['%', '_'], ['\\%', '\\_'], $filters['search']).'%';
             $query->where(function ($query) use ($term) {
-                $query->where('description', 'like', $term)
+                $query->where('expenses.description', 'like', $term)
                     ->orWhereHas('item', fn ($item) => $item->where('name', 'like', $term))
                     ->orWhere(function ($query) use ($term) {
                         $query->where(function ($query) {
-                            $query->whereNull('description')->orWhereRaw("TRIM(description) = ''");
+                            $query->whereNull('expenses.description')->orWhereRaw("TRIM(expenses.description) = ''");
                         })->whereHas('category', fn ($category) => $category->where('name', 'like', $term));
                     });
             });
@@ -59,7 +59,26 @@ class ExpenseController extends Controller
             $query->whereDate('expense_date', '<=', $filters['to']);
         }
 
-        $records = $query->with(['category:id,name', 'payer:id,name', 'item:id,name', 'billAllocations'])->orderByDesc('expense_date')->orderByDesc('id')->get();
+        // Page item groups in the database before loading their payment details.
+        $legacyName = "LOWER(COALESCE(NULLIF(TRIM(expenses.description), ''), categories.name, 'Unnamed expense'))";
+        $groupRows = (clone $query)->leftJoin('categories', 'categories.id', '=', 'expenses.category_id')
+            ->selectRaw("expenses.expense_item_id, CASE WHEN expenses.expense_item_id IS NULL THEN $legacyName ELSE NULL END as legacy_name, MAX(expenses.expense_date) as latest_date, MAX(expenses.id) as latest_id")
+            ->groupBy('expenses.expense_item_id')->groupByRaw("CASE WHEN expenses.expense_item_id IS NULL THEN $legacyName ELSE NULL END")
+            ->orderByDesc('latest_date')->orderByDesc('latest_id');
+        $currentPage = LengthAwarePaginator::resolveCurrentPage();
+        $groupPage = $groupRows->paginate(20, ['*'], 'page', $currentPage);
+        $ids = $groupPage->getCollection()->pluck('expense_item_id')->filter(fn ($id) => $id !== null)->all();
+        $legacyNames = $groupPage->getCollection()->whereNull('expense_item_id')->pluck('legacy_name')->all();
+        $selected = (clone $query)->leftJoin('categories', 'categories.id', '=', 'expenses.category_id')
+            ->where(function ($where) use ($ids, $legacyNames, $legacyName) {
+                $where->whereIn('expenses.expense_item_id', $ids);
+                if ($legacyNames !== []) {
+                    $where->orWhere(function ($legacy) use ($legacyNames, $legacyName) {
+                        $legacy->whereNull('expenses.expense_item_id')->whereIn(DB::raw($legacyName), $legacyNames);
+                    });
+                }
+            });
+        $records = $selected->select('expenses.*')->with(['category:id,name', 'payer:id,name', 'item:id,name', 'billAllocations'])->orderByDesc('expenses.expense_date')->orderByDesc('expenses.id')->get();
         $groups = $records->toBase()->groupBy(fn (Expense $record) => $record->expense_item_id ? 'item:'.$record->expense_item_id : 'legacy:'.mb_strtolower($record->item_name))->map(function ($payments, $key) {
             $first = $payments->first();
             $entries = $payments->flatMap(function (Expense $payment) {
@@ -76,9 +95,8 @@ class ExpenseController extends Controller
 
             return ['key' => $key, 'item_name' => trim((string) $first->description) !== '' ? ($first->item->name ?? $first->item_name) : $first->item_name, 'amount' => (string) $amount, 'payment_count' => $payments->count(), 'entries' => $entries];
         })->values();
-        $total = $groups->reduce(fn (BigInteger $sum, array $group) => $sum->plus($group['amount']), BigInteger::zero());
-        $currentPage = LengthAwarePaginator::resolveCurrentPage();
-        $expenses = new LengthAwarePaginator($groups->forPage($currentPage, 20)->values(), $groups->count(), 20, $currentPage, ['path' => $request->url(), 'query' => $request->query()]);
+        $total = (string) (clone $query)->sum('amount');
+        $expenses = new LengthAwarePaginator($groups, $groupPage->total(), 20, $currentPage, ['path' => $request->url(), 'query' => $request->query()]);
 
         return Inertia::render('Expenses', [
             'household' => $household,

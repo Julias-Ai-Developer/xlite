@@ -330,7 +330,7 @@ defineOptions({
                             </p>
                         </div>
                         <Link
-                            href="/expenses"
+                            :href="`/expenses?period=custom&from=${encodeURIComponent(period.from)}&to=${encodeURIComponent(period.to)}`"
                             class="shrink-0 text-sm font-medium text-emerald-700 underline dark:text-emerald-400"
                             >View all</Link
                         >
