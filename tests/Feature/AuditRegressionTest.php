@@ -5,15 +5,21 @@ use App\Models\Expense;
 use App\Models\ExpenseItem;
 use App\Models\Household;
 use App\Models\MonthlyBill;
+use App\Models\ShoppingListItem;
 use App\Models\User;
 use Inertia\Testing\AssertableInertia as Assert;
 
-beforeEach(function () { $this->withoutVite(); $this->travelTo(now()->setDate(2027, 1, 2)); });
+beforeEach(function () {
+    $this->withoutVite();
+    $this->travelTo(now()->setDate(2027, 1, 2));
+});
 
-function auditHome(): array {
+function auditHome(): array
+{
     $owner = User::factory()->create();
     $home = Household::create(['name' => 'Home', 'currency' => 'UGX']);
     $home->users()->attach($owner, ['role' => 'owner']);
+
     return [$owner, $home];
 }
 
@@ -97,4 +103,27 @@ test('ended bills preserve outstanding balances and cannot allocate past the end
     $this->post("/bills/{$bill->id}/payments", ['expense_date' => '2027-01-02', 'allocations' => [['month' => '2027-02', 'amount' => '100']]])->assertSessionHasErrors('amount');
     $this->patch("/bills/{$bill->id}/end", ['end_month' => null])->assertSessionHasNoErrors();
     $this->get('/bills?month=2027-02')->assertInertia(fn (Assert $page) => $page->where('bills.0.next_unpaid_month', '2027-02'));
+});
+
+test('expense group pagination preserves totals, filters and later pages', function () {
+    [$owner, $home] = auditHome();
+    for ($i = 1; $i <= 25; $i++) {
+        $item = ExpenseItem::create(['household_id' => $home->id, 'name' => "Item $i", 'name_key' => "item $i"]);
+        Expense::create(['household_id' => $home->id, 'expense_item_id' => $item->id, 'created_by' => $owner->id, 'payer_id' => $owner->id, 'amount' => '100', 'currency' => 'UGX', 'expense_date' => '2027-01-02', 'description' => $item->name]);
+    }
+    $this->actingAs($owner)->withSession(['household_id' => $home->id]);
+    $this->get('/expenses?period=all')->assertInertia(fn (Assert $page) => $page->where('total', '2500')->where('expenses.total', 25)->has('expenses.data', 20));
+    $this->get('/expenses?period=all&page=2')->assertInertia(fn (Assert $page) => $page->where('total', '2500')->has('expenses.data', 5)->where('expenses.current_page', 2));
+    $this->get('/expenses?period=all&search=Item%201')->assertInertia(fn (Assert $page) => $page->where('total', '1100')->where('expenses.total', 11));
+});
+
+test('shopping pagination groups items before loading their entries', function () {
+    [$owner, $home] = auditHome();
+    for ($i = 1; $i <= 25; $i++) {
+        $item = ExpenseItem::create(['household_id' => $home->id, 'name' => "Item $i", 'name_key' => "item $i"]);
+        ShoppingListItem::create(['household_id' => $home->id, 'expense_item_id' => $item->id, 'expected_amount' => '100']);
+    }
+    $this->actingAs($owner)->withSession(['household_id' => $home->id]);
+    $this->get('/shopping')->assertInertia(fn (Assert $page) => $page->has('shopping', 20)->where('shoppingPages.last_page', 2));
+    $this->get('/shopping?page=2')->assertInertia(fn (Assert $page) => $page->has('shopping', 5)->where('shoppingPages.current_page', 2));
 });

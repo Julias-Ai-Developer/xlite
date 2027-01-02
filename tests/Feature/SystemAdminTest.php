@@ -1,5 +1,6 @@
 <?php
 
+use App\Models\Household;
 use App\Models\User;
 use Illuminate\Support\Facades\Hash;
 use Inertia\Testing\AssertableInertia as Assert;
@@ -46,7 +47,7 @@ test('a system administrator without a household can see registered household na
     $admin->forceFill(['is_system_admin' => true])->save();
     $owner = User::factory()->create(['name' => 'Household Owner']);
     $member = User::factory()->create(['name' => 'Private Member']);
-    $household = \App\Models\Household::create(['name' => 'A Home', 'currency' => 'UGX', 'created_by' => $owner->id]);
+    $household = Household::create(['name' => 'A Home', 'currency' => 'UGX', 'created_by' => $owner->id]);
     $household->users()->attach($owner, ['role' => 'owner']);
     $household->users()->attach($member, ['role' => 'member']);
     $this->actingAs($admin)->get(route('dashboard'))->assertRedirect(route('admin.households.index'));

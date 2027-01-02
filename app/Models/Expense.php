@@ -5,6 +5,7 @@ namespace App\Models;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\SoftDeletes;
 
 /** @property string $amount */
@@ -25,7 +26,7 @@ class Expense extends Model
         return ['amount' => 'decimal:0'];
     }
 
-    public function billAllocations(): \Illuminate\Database\Eloquent\Relations\HasMany
+    public function billAllocations(): HasMany
     {
         return $this->hasMany(BillPaymentAllocation::class);
     }
