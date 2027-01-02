@@ -23,7 +23,7 @@ class ShoppingListController extends Controller
         $household = CurrentHousehold::get($request);
         $allowed = HouseholdPermissions::allowedItems($household, $request->user());
 
-        return Inertia::render('ShoppingList', ['household' => $household, 'items' => ExpenseItem::where('household_id', $household->id)->when($allowed !== null, fn ($q) => $q->whereIn('id', $allowed))->orderBy('name')->get(['id', 'name']), 'shopping' => ShoppingListItem::where('household_id', $household->id)->when($allowed !== null, fn ($q) => $q->whereIn('expense_item_id', $allowed))->with('item:id,name')->orderBy('bought_at')->latest('id')->get()]);
+        return Inertia::render('ShoppingList', ['household' => $household, 'items' => ExpenseItem::where('household_id', $household->id)->where('default_type', '!=', 'monthly')->when($allowed !== null, fn ($q) => $q->whereIn('id', $allowed))->orderBy('name')->get(['id', 'name']), 'shopping' => ShoppingListItem::where('household_id', $household->id)->whereHas('item', fn ($q) => $q->where('default_type', '!=', 'monthly'))->when($allowed !== null, fn ($q) => $q->whereIn('expense_item_id', $allowed))->with(['item:id,name', 'expense:id,amount,expense_date,deleted_at,description'])->orderBy('bought_at')->latest('id')->get()]);
     }
 
     public function save(Request $request, ?ShoppingListItem $shopping = null)
@@ -36,8 +36,12 @@ class ShoppingListController extends Controller
         $data = $request->validate(['expense_item_id' => ['nullable', 'required_without:expense_item_name', 'integer', Rule::exists('expense_items', 'id')->where('household_id', $household->id)->where(fn ($q) => $allowed === null ? $q : $q->whereIn('id', $allowed))], 'expense_item_name' => ['nullable', 'required_without:expense_item_id', 'string', 'max:255'], 'expected_amount' => ['required', 'string']]);
         DB::transaction(function () use ($household, $request, $shopping, $data) {
             $household = Household::whereKey($household->id)->lockForUpdate()->firstOrFail();
+            CurrentHousehold::verifyTarget($request, $household);
             abort_unless(HouseholdPermissions::can($household, $request->user(), 'shopping_manage'), 403);
             $item = ResolveExpenseItem::fromInput($household, $request->user(), $data);
+            if ($item->default_type === 'monthly') {
+                throw ValidationException::withMessages(['expense_item_id' => 'Monthly items are managed in Monthly bills. Select an occasional item.']);
+            }
             $amount = MoneyAmount::toMinor($data['expected_amount'], $household->currency);
             if ($amount === null) {
                 throw ValidationException::withMessages(['expected_amount' => 'Enter a valid positive amount.']);
@@ -46,6 +50,10 @@ class ShoppingListController extends Controller
                 $shopping = ShoppingListItem::where('household_id', $household->id)->whereKey($shopping->id)->lockForUpdate()->firstOrFail();
                 abort_unless(HouseholdPermissions::canAccessItem($household, $request->user(), $shopping->expense_item_id), 404);
                 abort_if($shopping->bought_at !== null, 422);
+            }
+            $duplicate = ShoppingListItem::where('household_id', $household->id)->where('expense_item_id', $item->id)->whereNull('bought_at')->when($shopping?->id, fn ($q) => $q->where('id', '!=', $shopping->id))->exists();
+            if ($duplicate && (! $shopping?->exists || (int) $shopping->expense_item_id !== (int) $item->id)) {
+                throw ValidationException::withMessages(['expense_item_id' => 'This item is already on the shopping list. Open its details to edit the existing entry.']);
             }
             ShoppingListItem::updateOrCreate(['id' => $shopping?->id], ['household_id' => $household->id, 'expense_item_id' => $item->id, 'expected_amount' => $amount]);
         });
@@ -64,6 +72,9 @@ class ShoppingListController extends Controller
             abort_unless(HouseholdPermissions::can($household, $request->user(), 'shopping_buy') && HouseholdPermissions::can($household, $request->user(), 'expense_create') && HouseholdPermissions::canAccessItem($household, $request->user(), $shopping->expense_item_id), 403);
             $shopping = ShoppingListItem::where('household_id', $household->id)->whereKey($shopping->id)->lockForUpdate()->firstOrFail();
             abort_unless(HouseholdPermissions::canAccessItem($household, $request->user(), $shopping->expense_item_id), 404);
+            if ($shopping->item->default_type === 'monthly') {
+                throw ValidationException::withMessages(['amount' => 'Monthly items are managed in Monthly bills.']);
+            }
             if ($shopping->bought_at !== null) {
                 throw ValidationException::withMessages(['amount' => 'This item has already been marked as bought.']);
             }

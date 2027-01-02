@@ -3,6 +3,8 @@ import { Head, Link, router, useForm, usePage } from '@inertiajs/vue3';
 import { ref } from 'vue';
 import { RotateCcw, Trash2 } from '@lucide/vue';
 import { Button } from '@/components/ui/button';
+import { formatDate } from '@/lib/date';
+import { toast } from 'vue-sonner';
 import { currencyDigits, formatMoney } from '@/lib/money';
 import {
     Dialog,
@@ -35,7 +37,17 @@ const props = defineProps<{
 const selected = ref<Item | null>(null);
 const deleteForm = useForm({ confirmation: false });
 function restore(id: number) {
-    router.post(`/expenses/${id}/restore`, {}, { preserveScroll: true });
+    router.post(
+        `/expenses/${id}/restore`,
+        {},
+        {
+            preserveScroll: true,
+            onError: (errors) =>
+                toast.error(
+                    errors.expense ?? 'Could not restore this expense.',
+                ),
+        },
+    );
 }
 function closeDialog() {
     selected.value = null;
@@ -121,7 +133,7 @@ function money(amount: string) {
                             {{ item.item_name }}
                         </p>
                         <p class="mt-1 text-sm text-muted-foreground">
-                            {{ item.expense_date }} ·
+                            {{ formatDate(item.expense_date) }} ·
                             {{ money(item.amount) }}
                         </p>
                     </div>

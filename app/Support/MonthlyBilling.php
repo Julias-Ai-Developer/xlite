@@ -34,6 +34,17 @@ class MonthlyBilling
         return $groups->map(fn ($rows) => (string) $rows->reduce(fn ($sum, $row) => $sum->plus($row->amount), BigInteger::zero()))->all();
     }
 
+    public static function nextUnpaid(MonthlyBill $bill, ?array $paid = null): ?string
+    {
+        $paid ??= self::paid($bill);
+        $month = Carbon::parse($bill->start_month)->startOfMonth();
+        while (($bill->end_month === null || $month->toDateString() <= $bill->end_month) && BigInteger::of($paid[$month->toDateString()] ?? '0')->isGreaterThanOrEqualTo(self::amountFor($bill, $month->toDateString()))) {
+            $month->addMonth();
+        }
+
+        return $bill->end_month !== null && $month->toDateString() > $bill->end_month ? null : $month->format('Y-m');
+    }
+
     public static function allocate(MonthlyBill $bill, string $start, string $amount): array
     {
         if ($start.'-01' < $bill->start_month) {
@@ -46,6 +57,9 @@ class MonthlyBilling
         // Bound a single payment to ten years so accidental input cannot create unbounded work.
         for ($i = 0; $i < 120 && ! $left->isZero(); $i++, $month->addMonth()) {
             $date = $month->toDateString();
+            if ($bill->end_month !== null && $date > $bill->end_month) {
+                break;
+            }
             $due = BigInteger::of(self::amountFor($bill, $date));
             $already = BigInteger::of($paid[$date] ?? '0');
             $remaining = $due->minus($already);
@@ -57,7 +71,7 @@ class MonthlyBilling
             $left = $left->minus($part);
         }
         if (! $left->isZero()) {
-            throw ValidationException::withMessages(['amount' => 'This payment exceeds the next 120 months of outstanding bills.']);
+            throw ValidationException::withMessages(['amount' => 'This payment exceeds the remaining bill balance or the 120-month limit.']);
         }
 
         return $result;

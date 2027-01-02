@@ -28,13 +28,13 @@ class MonthlyBillController extends Controller
         $month = $request->validate(['month' => ['nullable', 'date_format:Y-m']])['month'] ?? now()->format('Y-m');
         $date = Carbon::createFromFormat('!Y-m', $month);
         $allowed = HouseholdPermissions::allowedItems($household, $request->user());
-        $bills = MonthlyBill::where('household_id', $household->id)->when($allowed !== null, fn ($q) => $q->whereIn('expense_item_id', $allowed))->with(['item:id,name', 'periods'])->orderBy('id')->get();
+        $bills = MonthlyBill::where('household_id', $household->id)->whereHas('item', fn ($q) => $q->where('default_type', 'monthly'))->when($allowed !== null, fn ($q) => $q->whereIn('expense_item_id', $allowed))->with(['item:id,name', 'periods'])->orderBy('id')->get();
         $allPayments = BillPaymentAllocation::whereIn('monthly_bill_id', $bills->pluck('id'))->whereHas('expense')->get()->groupBy('monthly_bill_id');
         $paidByBill = $allPayments->map(fn ($rows) => $rows->groupBy('month')->map(fn ($group) => (string) $group->reduce(fn ($sum, $a) => $sum->plus($a->amount), BigInteger::zero())));
         $overdue = [];
         foreach ($bills as $bill) {
             $cursor = Carbon::parse($bill->start_month)->startOfMonth();
-            while ($cursor->lt(now()->startOfMonth())) {
+            while ($cursor->lt(now()->startOfMonth()) && ($bill->end_month === null || $cursor->toDateString() <= $bill->end_month)) {
                 $sum = BigInteger::of($paidByBill[$bill->id][$cursor->toDateString()] ?? '0');
                 $expected = MonthlyBilling::amountFor($bill, $cursor->toDateString());
                 if ($sum->isLessThan($expected)) {
@@ -49,10 +49,10 @@ class MonthlyBillController extends Controller
             $amount = (string) ($months[$date->toDateString()] ?? '0');
             $expected = MonthlyBilling::amountFor($bill, $date->toDateString());
             $due = $date->copy()->day(min($bill->due_day, $date->daysInMonth));
-            $status = $date->toDateString() < $bill->start_month ? 'Not started' : (BigInteger::of($amount)->isGreaterThanOrEqualTo($expected) ? 'Paid' : (BigInteger::of($amount)->isGreaterThan(0) ? 'Partly paid' : ($due->isPast() || $due->isToday() ? 'Due' : 'Upcoming')));
+            $status = $date->toDateString() < $bill->start_month ? 'Not started' : (($bill->end_month !== null && $date->toDateString() > $bill->end_month) ? 'Ended' : (BigInteger::of($amount)->isGreaterThanOrEqualTo($expected) ? 'Paid' : (BigInteger::of($amount)->isGreaterThan(0) ? 'Partly paid' : ($due->isPast() || $due->isToday() ? 'Due' : 'Upcoming'))));
 
-            return [...$bill->toArray(), 'expected_amount' => $expected, 'paid_months' => $months, 'paid' => $amount, 'status' => $status, 'due_date' => $due->toDateString()];
-        }), 'items' => ExpenseItem::where('household_id', $household->id)->when($allowed !== null, fn ($q) => $q->whereIn('id', $allowed))->orderBy('name')->get(['id', 'name'])]);
+            return [...$bill->toArray(), 'next_unpaid_month' => MonthlyBilling::nextUnpaid($bill, $months->all()), 'expected_amount' => $expected, 'paid_months' => $months, 'paid' => $amount, 'status' => $status, 'due_date' => $due->toDateString()];
+        }), 'items' => ExpenseItem::where('household_id', $household->id)->where('default_type', 'monthly')->when($allowed !== null, fn ($q) => $q->whereIn('id', $allowed))->orderBy('name')->get(['id', 'name'])]);
     }
 
     public function save(Request $request, ?MonthlyBill $bill = null)
@@ -71,6 +71,7 @@ class MonthlyBillController extends Controller
         }
         DB::transaction(function () use ($request, $household, $bill, $data) {
             $household = Household::whereKey($household->id)->lockForUpdate()->firstOrFail();
+            CurrentHousehold::verifyTarget($request, $household);
             abort_unless($household->users()->whereKey($request->user()->id)->wherePivot('role', 'owner')->exists(), 403);
             $amount = MoneyAmount::toMinor($data['expected_amount'], $household->currency);
             if ($amount === null) {
@@ -78,6 +79,9 @@ class MonthlyBillController extends Controller
             }
             $isNewBill = ! ($bill?->exists);
             $item = ResolveExpenseItem::fromInput($household, $request->user(), $data);
+            if (! $item->wasRecentlyCreated && $item->default_type !== 'monthly') {
+                throw ValidationException::withMessages(['expense_item_id' => 'Only monthly items can be used for monthly bills. Change the item type in Expense items first.']);
+            }
             if (MonthlyBill::where('household_id', $household->id)->where('expense_item_id', $item->id)->when($bill?->id, fn ($q) => $q->where('id', '!=', $bill->id))->exists()) {
                 throw ValidationException::withMessages(['expense_item_id' => 'A monthly bill already exists for this item.']);
             }
@@ -87,6 +91,28 @@ class MonthlyBillController extends Controller
             $bill = MonthlyBill::updateOrCreate(['id' => $bill?->id], ['household_id' => $household->id, 'expense_item_id' => $item->id, 'expected_amount' => $amount, 'due_day' => $data['due_day'] ?? 1, 'start_month' => $data['start_month'].'-01']);
             MonthlyBilling::configure($bill, $amount, $isNewBill ? $data['start_month'] : ($data['effective_month'] ?? $data['start_month']));
             $item->update(['default_type' => 'monthly']);
+        });
+
+        return back();
+    }
+
+    public function end(Request $request, MonthlyBill $bill)
+    {
+        $household = CurrentHousehold::get($request);
+        abort_unless($bill->household_id === $household->id, 404);
+        $data = $request->validate(['end_month' => ['nullable', 'date_format:Y-m']]);
+        DB::transaction(function () use ($request, $household, $bill, $data) {
+            $household = Household::whereKey($household->id)->lockForUpdate()->firstOrFail();
+            abort_unless($household->users()->whereKey($request->user()->id)->wherePivot('role', 'owner')->exists(), 403);
+            $bill = MonthlyBill::where('household_id', $household->id)->whereKey($bill->id)->lockForUpdate()->firstOrFail();
+            $end = ! empty($data['end_month']) ? $data['end_month'].'-01' : null;
+            if ($end !== null && $end < $bill->start_month) {
+                throw ValidationException::withMessages(['end_month' => 'The end month cannot be before the start month.']);
+            }
+            if ($end !== null && BillPaymentAllocation::where('monthly_bill_id', $bill->id)->where('month', '>', $end)->exists()) {
+                throw ValidationException::withMessages(['end_month' => 'The end month cannot be before a recorded payment, including one in Trash.']);
+            }
+            $bill->update(['end_month' => $end]);
         });
 
         return back();
@@ -102,33 +128,39 @@ class MonthlyBillController extends Controller
             $household = Household::whereKey($household->id)->lockForUpdate()->firstOrFail();
             abort_unless(HouseholdPermissions::can($household, $request->user(), 'bill_pay') && HouseholdPermissions::can($household, $request->user(), 'expense_create') && HouseholdPermissions::canAccessItem($household, $request->user(), $bill->expense_item_id), 403);
             $bill = MonthlyBill::where('household_id', $household->id)->whereKey($bill->id)->lockForUpdate()->firstOrFail();
+            if ($bill->item->default_type !== 'monthly') {
+                throw ValidationException::withMessages(['amount' => 'Only monthly items can be paid from Monthly bills.']);
+            }
             $sum = BigInteger::zero();
             $allocations = [];
-            if (! empty($data['amount'])) {
-                $total = MoneyAmount::toMinor($data['amount'], $household->currency);
-                if ($total === null) {
-                    throw ValidationException::withMessages(['amount' => 'Enter a valid positive amount.']);
-                }
-                $automatic = MonthlyBilling::allocate($bill, $data['start_month'], $total);
-                $submitted = $data['allocations'] ?? [];
-                $normalised = array_map(fn ($a) => ['month' => $a['month'], 'amount' => MoneyAmount::toMinor($a['amount'], $household->currency)], $submitted);
-                if ($normalised !== $automatic) {
-                    throw ValidationException::withMessages(['amount' => 'The bill or payments changed. Refresh the page and review the allocation.']);
-                }
-            }
-            foreach ($data['allocations'] as $i => $allocation) {
+            foreach ($data['allocations'] ?? [] as $i => $allocation) {
                 $amount = MoneyAmount::toMinor($allocation['amount'], $household->currency);
                 if ($amount === null) {
                     throw ValidationException::withMessages(["allocations.$i.amount" => 'Enter a valid positive amount.']);
                 }
-                if ($bill->start_month > $allocation['month'].'-01') {
-                    throw ValidationException::withMessages(["allocations.$i.month" => 'This month is before the bill starts.']);
-                }
                 $sum = $sum->plus($amount);
                 $allocations[] = ['month' => $allocation['month'].'-01', 'amount' => $amount];
             }
-            if (strlen((string) $sum) > 15) {
-                throw ValidationException::withMessages(['allocations' => 'The total is too large.']);
+            if ($sum->isZero() || strlen((string) $sum) > 15) {
+                throw ValidationException::withMessages(['amount' => 'Enter a valid payment amount.']);
+            }
+            $nextMonth = MonthlyBilling::nextUnpaid($bill);
+            if ($nextMonth === null) {
+                throw ValidationException::withMessages(['amount' => 'This bill has ended and has no unpaid months.']);
+            }
+            if (! empty($data['amount'])) {
+                $total = MoneyAmount::toMinor($data['amount'], $household->currency);
+                if ($total === null || $total !== (string) $sum) {
+                    throw ValidationException::withMessages(['amount' => 'The payment total must match its allocations.']);
+                }
+                if ($data['start_month'] !== $nextMonth) {
+                    throw ValidationException::withMessages(['start_month' => 'The next unpaid month changed. Refresh and review the payment.']);
+                }
+            }
+            $automatic = MonthlyBilling::allocate($bill, $nextMonth, (string) $sum);
+            $normalised = array_map(fn ($a) => ['month' => substr($a['month'], 0, 7), 'amount' => $a['amount']], $allocations);
+            if ($normalised !== $automatic) {
+                throw ValidationException::withMessages(['amount' => 'The bill or payments changed. Refresh the page and review the allocation.']);
             }
             $expense = Expense::create(['household_id' => $household->id, 'expense_item_id' => $bill->expense_item_id, 'payer_id' => $request->user()->id, 'created_by' => $request->user()->id, 'amount' => (string) $sum, 'currency' => $household->currency, 'expense_date' => $data['expense_date'], 'notes' => $data['notes'] ?? null, 'description' => $bill->item->name, 'expense_type' => 'monthly']);
             foreach ($allocations as $allocation) {

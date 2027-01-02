@@ -16,6 +16,7 @@ class MultipleHouseholdsController extends Controller
     public function edit(Request $request): Response
     {
         return Inertia::render('settings/MultipleHouseholds', [
+            'households' => $request->user()->households()->orderBy('name')->get(['households.id', 'households.name']),
             'enabled' => (bool) $request->user()->multiple_households_enabled,
             'createdHouseholdCount' => Household::where('created_by', $request->user()->id)->count(),
         ]);

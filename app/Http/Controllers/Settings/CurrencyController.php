@@ -5,10 +5,12 @@ namespace App\Http\Controllers\Settings;
 use App\Http\Controllers\Controller;
 use App\Models\Expense;
 use App\Models\Household;
+use App\Models\MonthlyBill;
 use App\Support\CurrencyCatalog;
 use App\Support\CurrencyConversion;
 use App\Support\CurrentHousehold;
 use App\Support\HouseholdPermissions;
+use App\Support\MonthlyBilling;
 use Brick\Math\BigInteger;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -69,6 +71,15 @@ class CurrencyController extends Controller
                 if (! CurrencyConversion::validRate($rate)) {
                     throw ValidationException::withMessages(['rate' => 'Enter a positive exchange rate with up to 12 decimal places.']);
                 }
+                $billModels = MonthlyBill::where('household_id', $household->id)->with('periods')->get()->keyBy('id');
+                $paidGroups = DB::table('bill_payment_allocations as a')->join('expenses as e', 'e.id', '=', 'a.expense_id')
+                    ->where('e.household_id', $household->id)->whereNull('e.deleted_at')
+                    ->select('a.monthly_bill_id', 'a.month')->selectRaw('SUM(a.amount) as total')
+                    ->groupBy('a.monthly_bill_id', 'a.month')->get()->map(function ($row) use ($billModels) {
+                        $bill = $billModels->get($row->monthly_bill_id);
+
+                        return ['bill_id' => $row->monthly_bill_id, 'month' => $row->month, 'paid' => (string) $row->total, 'expected' => MonthlyBilling::amountFor($bill, $row->month)];
+                    });
                 $conversion = DB::table('currency_conversions')->insertGetId([
                     'household_id' => $household->id, 'actor_id' => $request->user()->id,
                     'from_currency' => $household->currency, 'to_currency' => $data['currency'],
@@ -92,6 +103,9 @@ class CurrencyController extends Controller
                             }
                             DB::table('bill_payment_allocations')->where('id', $allocation->id)->update(['amount' => $part]);
                             $sum = $sum->plus($part);
+                        }
+                        if ((string) $sum !== $converted) {
+                            throw ValidationException::withMessages(['rate' => 'This rate would round the payment allocations differently from the payment total. No changes were made.']);
                         }
                         $converted = (string) $sum;
                         if (strlen($converted) > 15) {
@@ -118,6 +132,18 @@ class CurrencyController extends Controller
                         throw ValidationException::withMessages(['rate' => 'The rate cannot represent a planned amount. No changes were made.']);
                     }
                     DB::table($plan['table'])->where('id', $plan['row']->id)->update(['expected_amount' => $converted]);
+                }
+                $convertedBills = MonthlyBill::where('household_id', $household->id)->with('periods')->get()->keyBy('id');
+                foreach ($paidGroups as $group) {
+                    $targetPaid = CurrencyConversion::convert($group['paid'], $household->currency, $data['currency'], $rate);
+                    $actualPaid = (string) DB::table('bill_payment_allocations as a')->join('expenses as e', 'e.id', '=', 'a.expense_id')
+                        ->where('a.monthly_bill_id', $group['bill_id'])->where('a.month', $group['month'])->whereNull('e.deleted_at')->sum('a.amount');
+                    $targetExpected = MonthlyBilling::amountFor($convertedBills->get($group['bill_id']), $group['month']);
+                    $wasPaid = BigInteger::of($group['paid'])->isGreaterThanOrEqualTo($group['expected']);
+                    $isPaid = BigInteger::of($actualPaid)->isGreaterThanOrEqualTo($targetExpected);
+                    if ($targetPaid === null || $targetPaid !== $actualPaid || $wasPaid !== $isPaid) {
+                        throw ValidationException::withMessages(['rate' => 'This rate would change a monthly bill balance through rounding. No changes were made.']);
+                    }
                 }
             }
             $household->update(['currency' => $data['currency']]);

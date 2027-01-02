@@ -13,9 +13,9 @@ import {
 } from '@/components/ui/dialog';
 
 type Item = { id: number; name: string; default_type: string };
-defineProps<{ household: { name: string } | null; items: Item[] }>();
+const props = defineProps<{ household: { id: number; name: string } | null; items: Item[] }>();
 const page = usePage();
-const form = useForm({ name: '', default_type: 'occasional' });
+const form = useForm({ name: '', default_type: 'occasional', household_id: props.household?.id ?? 0 });
 
 const isOpen = ref(false);
 const editing = ref<number | null>(null);
@@ -29,6 +29,7 @@ function close() {
 }
 function add() {
     close();
+    form.household_id = props.household?.id ?? 0;
     isOpen.value = true;
 }
 function edit(item: Item) {
@@ -191,7 +192,7 @@ function remove() {
                             maxlength="255"
                             placeholder="e.g. Electricity"
                             class="mt-1 w-full rounded-md border bg-background px-3 py-2"
-                        /><InputError :message="form.errors.name" />
+                        /><InputError :message="form.errors.name || form.errors.household_id" />
                     </div>
                     <div>
                         <label for="item-type" class="text-sm font-medium"

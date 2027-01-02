@@ -5,9 +5,11 @@ namespace App\Http\Controllers;
 use App\Models\Expense;
 use App\Models\ExpenseItem;
 use App\Models\Household;
+use App\Models\MonthlyBill;
 use App\Support\CurrentHousehold;
 use App\Support\HouseholdPermissions;
 use App\Support\MoneyAmount;
+use App\Support\MonthlyBilling;
 use Brick\Math\BigInteger;
 use Brick\Money\Currency;
 use Carbon\Carbon;
@@ -80,7 +82,7 @@ class ExpenseController extends Controller
 
         return Inertia::render('Expenses', [
             'household' => $household,
-            'items' => $household ? ExpenseItem::where('household_id', $household->id)->when($allowed !== null, fn ($query) => $query->whereIn('id', $allowed))->orderBy('name')->get(['id', 'name']) : [],
+            'items' => $household ? ExpenseItem::where('household_id', $household->id)->where('default_type', '!=', 'monthly')->when($allowed !== null, fn ($query) => $query->whereIn('id', $allowed))->orderBy('name')->get(['id', 'name']) : [],
             'createdExpenseItemId' => $request->session()->get('created_expense_item_id'),
             'expenses' => $expenses,
             'total' => (string) $total,
@@ -105,9 +107,13 @@ class ExpenseController extends Controller
         abort_unless($household !== null, 403);
         DB::transaction(function () use ($household, $request) {
             $household = Household::whereKey($household->id)->lockForUpdate()->firstOrFail();
+            CurrentHousehold::verifyTarget($request, $household);
             abort_unless(HouseholdPermissions::can($household, $request->user(), 'expense_create'), 403);
             $data = $this->validateExpense($request, $household);
             $item = $this->resolveExpenseItem($request, $household, $data);
+            if ($item->default_type === 'monthly') {
+                throw ValidationException::withMessages(['expense_item_id' => 'Record monthly payments in Monthly bills so the correct months are paid.']);
+            }
             $data['expense_item_id'] = $item->id;
             unset($data['expense_item_name']);
             Expense::create([...$data, 'description' => $item->name, 'household_id' => $household->id, 'created_by' => $request->user()->id, 'payer_id' => $request->user()->id, 'currency' => $household->currency, 'expense_type' => $item->default_type === 'unspecified' ? 'unspecified' : 'occasional']);
@@ -132,6 +138,9 @@ class ExpenseController extends Controller
             abort_unless(HouseholdPermissions::canAccessItem($household, $request->user(), $expense->expense_item_id), 404);
             $data = $this->validateExpense($request, $household);
             $item = $this->resolveExpenseItem($request, $household, $data);
+            if ($item->default_type === 'monthly') {
+                throw ValidationException::withMessages(['expense_item_id' => 'Record monthly payments in Monthly bills so the correct months are paid.']);
+            }
             $data['expense_item_id'] = $item->id;
             unset($data['expense_item_name']);
             $expense->update([...$data, 'description' => $item->name]);
@@ -167,6 +176,18 @@ class ExpenseController extends Controller
             abort_unless(HouseholdPermissions::can($household, $request->user(), 'expense_restore'), 403);
             $item = Expense::onlyTrashed()->where('household_id', $household->id)->whereKey($expense)->lockForUpdate()->firstOrFail();
             abort_unless(HouseholdPermissions::canAccessItem($household, $request->user(), $item->expense_item_id), 404);
+            $allocations = $item->billAllocations;
+            $bills = MonthlyBill::where('household_id', $household->id)->whereIn('id', $allocations->pluck('monthly_bill_id'))->with('periods')->get()->keyBy('id');
+            $paidByBill = [];
+            foreach ($allocations as $allocation) {
+                $bill = $bills->get($allocation->monthly_bill_id);
+                abort_unless($bill !== null, 404);
+                $paidByBill[$bill->id] ??= MonthlyBilling::paid($bill);
+                $paid = BigInteger::of($paidByBill[$bill->id][$allocation->month] ?? '0');
+                if ($paid->isGreaterThan(0) && $paid->plus($allocation->amount)->isGreaterThan(MonthlyBilling::amountFor($bill, $allocation->month))) {
+                    throw ValidationException::withMessages(['expense' => 'This payment overlaps a newer bill payment. Review the active payment before restoring it.']);
+                }
+            }
             $item->restore();
             DB::table('expense_audit_events')->insert(['expense_id' => $item->id, 'household_id' => $household->id, 'actor_id' => $request->user()->id, 'action' => 'restored', 'created_at' => now()]);
         });

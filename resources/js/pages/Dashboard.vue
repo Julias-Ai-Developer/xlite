@@ -8,6 +8,8 @@ import {
     Wallet,
 } from '@lucide/vue';
 import InputError from '@/components/InputError.vue';
+import DateInput from '@/components/DateInput.vue';
+import { formatDate } from '@/lib/date';
 import { currencyDigits, formatMoney } from '@/lib/money';
 import { formatDateRange } from '@/lib/dateRange';
 import { dashboard } from '@/routes';
@@ -179,22 +181,20 @@ defineOptions({
                         <div>
                             <label for="period-from" class="text-sm font-medium"
                                 >From</label
-                            ><input
+                            ><DateInput
                                 id="period-from"
                                 v-model="periodForm.from"
                                 required
-                                type="date"
                                 class="mt-2 block rounded-md border bg-background px-3 py-2 text-sm"
                             /><InputError :message="periodForm.errors.from" />
                         </div>
                         <div>
                             <label for="period-to" class="text-sm font-medium"
                                 >To</label
-                            ><input
+                            ><DateInput
                                 id="period-to"
                                 v-model="periodForm.to"
                                 required
-                                type="date"
                                 class="mt-2 block rounded-md border bg-background px-3 py-2 text-sm"
                             /><InputError :message="periodForm.errors.to" />
                         </div>
@@ -356,7 +356,7 @@ defineOptions({
                                     {{ item.item_name }}
                                 </p>
                                 <p class="mt-1 text-sm text-muted-foreground">
-                                    {{ item.expense_date }}
+                                    {{ formatDate(item.expense_date) }}
                                 </p>
                             </div>
                             <span class="shrink-0 text-sm font-semibold">{{

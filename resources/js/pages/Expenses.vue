@@ -4,6 +4,8 @@ import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
 import { Pencil, Plus, Trash2 } from '@lucide/vue';
 import { Button } from '@/components/ui/button';
 import InputError from '@/components/InputError.vue';
+import DateInput from '@/components/DateInput.vue';
+import { formatDate } from '@/lib/date';
 import ItemNameSelect from '@/components/ItemNameSelect.vue';
 import {
     currencyDigits,
@@ -65,6 +67,7 @@ const props = defineProps<{
 const today = new Date();
 const localDate = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
 const expense = useForm({
+    household_id: props.household?.id ?? 0,
     amount: '',
     expense_date: localDate,
     expense_item_id: '',
@@ -263,6 +266,7 @@ function resetExpense() {
 }
 function newExpense() {
     resetExpense();
+    expense.household_id = props.household?.id ?? 0;
     expenseOpen.value = true;
 }
 function edit(item: Expense) {
@@ -413,6 +417,7 @@ function trashFromDetails(item: Expense) {
     selectedGroupKey.value = null;
     trashTarget.value = item;
 }
+const dateFilterVersion = ref(0);
 let filterTimer: ReturnType<typeof setTimeout> | undefined;
 watch(
     () => [
@@ -442,6 +447,7 @@ watch(
     },
 );
 function clearFilters() {
+    dateFilterVersion.value++;
     filters.search = '';
     filters.period = 'month';
     filters.month = localDate.slice(0, 7);
@@ -539,7 +545,7 @@ function money(amount: string) {
                         >
                     </div>
                     <p class="mt-1 text-muted-foreground">
-                        {{ entry.expense_date }}
+                        {{ formatDate(entry.expense_date) }}
                     </p>
                     <p class="mt-2 font-medium text-amber-700">
                         {{ entry.error ? 'Needs attention' : 'Pending sync' }}
@@ -562,7 +568,9 @@ function money(amount: string) {
                     <tbody class="divide-y">
                         <tr v-for="entry in pending" :key="entry.id">
                             <td class="px-4 py-3">{{ entry.item_name }}</td>
-                            <td class="px-4 py-3">{{ entry.expense_date }}</td>
+                            <td class="px-4 py-3">
+                                {{ formatDate(entry.expense_date) }}
+                            </td>
                             <td class="px-4 py-3">
                                 {{ entry.currency }}
                                 {{
@@ -654,20 +662,20 @@ function money(amount: string) {
                             <div>
                                 <label for="from" class="text-sm font-medium"
                                     >From</label
-                                ><input
+                                ><DateInput
                                     id="from"
+                                    :key="`from-${dateFilterVersion}`"
                                     v-model="filters.from"
-                                    type="date"
                                     class="mt-1 w-full rounded-md border bg-background px-3 py-2"
                                 />
                             </div>
                             <div>
                                 <label for="to" class="text-sm font-medium"
                                     >To</label
-                                ><input
+                                ><DateInput
                                     id="to"
+                                    :key="`to-${dateFilterVersion}`"
                                     v-model="filters.to"
-                                    type="date"
                                     class="mt-1 w-full rounded-md border bg-background px-3 py-2"
                                 />
                                 <p
@@ -719,7 +727,11 @@ function money(amount: string) {
                                         group.entries.length
                                     }}
                                     payments · Last paid
-                                    {{ group.entries[0]?.expense_date ?? '—' }}
+                                    {{
+                                        formatDate(
+                                            group.entries[0]?.expense_date,
+                                        )
+                                    }}
                                 </p>
                             </div>
                             <span class="font-semibold whitespace-nowrap">{{
@@ -786,7 +798,11 @@ function money(amount: string) {
                                 <td
                                     class="px-4 py-3 whitespace-nowrap text-muted-foreground"
                                 >
-                                    {{ group.entries[0]?.expense_date ?? '—' }}
+                                    {{
+                                        formatDate(
+                                            group.entries[0]?.expense_date,
+                                        )
+                                    }}
                                 </td>
                                 <td
                                     class="px-4 py-3 text-right font-semibold whitespace-nowrap"
@@ -864,7 +880,7 @@ function money(amount: string) {
                             <div class="flex items-start justify-between gap-3">
                                 <div>
                                     <p class="font-medium">
-                                        {{ item.expense_date }}
+                                        {{ formatDate(item.expense_date) }}
                                     </p>
                                     <p
                                         class="mt-1 text-muted-foreground capitalize"
@@ -1006,7 +1022,7 @@ function money(amount: string) {
                                 >
                                     <td class="px-4 py-3">
                                         <span class="whitespace-nowrap">{{
-                                            item.expense_date
+                                            formatDate(item.expense_date)
                                         }}</span>
                                         <p
                                             class="mt-1 text-xs text-muted-foreground capitalize"
@@ -1067,7 +1083,7 @@ function money(amount: string) {
                                                 type="button"
                                                 variant="outline"
                                                 size="icon-sm"
-                                                :aria-label="`Edit ${selectedGroup.item_name} expense from ${item.expense_date}`"
+                                                :aria-label="`Edit ${selectedGroup.item_name} expense from ${formatDate(item.expense_date)}`"
                                                 v-if="
                                                     !offline &&
                                                     item.expense_type !==
@@ -1085,7 +1101,7 @@ function money(amount: string) {
                                                 variant="outline"
                                                 size="icon-sm"
                                                 class="text-destructive hover:text-destructive"
-                                                :aria-label="`Move ${selectedGroup.item_name} expense from ${item.expense_date} to Trash`"
+                                                :aria-label="`Move ${selectedGroup.item_name} expense from ${formatDate(item.expense_date)} to Trash`"
                                                 v-if="
                                                     !offline &&
                                                     page.props.householdPermissions.includes(
@@ -1154,6 +1170,7 @@ function money(amount: string) {
                                 }}
                             </p>
                         </div>
+                        <InputError :message="expense.errors.household_id" />
                         <InputError
                             :message="
                                 expense.errors.expense_item_name ??
@@ -1201,10 +1218,9 @@ function money(amount: string) {
                         <div>
                             <label for="date" class="text-sm font-medium"
                                 >Date *</label
-                            ><input
+                            ><DateInput
                                 id="date"
                                 v-model="expense.expense_date"
-                                type="date"
                                 required
                                 class="mt-1 w-full rounded-md border bg-background px-3 py-2"
                             /><InputError

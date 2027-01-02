@@ -35,7 +35,7 @@ class OfflineExpenseController extends Controller
         $visibleHouseholds = $visible->pluck('id')->values();
         $itemAccess = $visible->mapWithKeys(fn ($household) => [$household->id => HouseholdPermissions::decodeAllowedItems($household->pivot->role, $household->pivot->allowed_item_ids)]);
         $eligible = $visible->filter(fn ($household) => in_array('expense_create', $access($household)['permissions'], true));
-        $items = ExpenseItem::whereIn('household_id', $eligible->pluck('id'))->orderBy('name')->get(['id', 'household_id', 'name'])->groupBy('household_id');
+        $items = ExpenseItem::whereIn('household_id', $eligible->pluck('id'))->where('default_type', '!=', 'monthly')->orderBy('name')->get(['id', 'household_id', 'name'])->groupBy('household_id');
         $households = $eligible->map(fn ($household) => [
             'id' => $household->id,
             'name' => $household->name,
@@ -70,9 +70,10 @@ class OfflineExpenseController extends Controller
             abort_unless($household->currency === $data['currency'], 409, 'The household currency changed. Review this entry before recording it again.');
             $item = ExpenseItem::where('household_id', $household->id)->whereKey($data['expense_item_id'])->lockForUpdate()->first();
             abort_unless($item, 422, 'This expense item no longer exists.');
+            abort_unless($item->default_type !== 'monthly', 422, 'Record monthly payments in Monthly bills.');
             $amount = MoneyAmount::toMinor($data['amount'], $household->currency);
             abort_unless($amount !== null, 422, 'The expense amount is invalid.');
-            $expense = Expense::create(['household_id' => $household->id, 'expense_item_id' => $item->id, 'description' => $item->name, 'amount' => $amount, 'currency' => $household->currency, 'expense_date' => $data['expense_date'], 'notes' => $data['notes'] ?? null, 'created_by' => $request->user()->id, 'payer_id' => $request->user()->id]);
+            $expense = Expense::create(['household_id' => $household->id, 'expense_item_id' => $item->id, 'description' => $item->name, 'amount' => $amount, 'currency' => $household->currency, 'expense_date' => $data['expense_date'], 'notes' => $data['notes'] ?? null, 'created_by' => $request->user()->id, 'payer_id' => $request->user()->id, 'expense_type' => $item->default_type === 'unspecified' ? 'unspecified' : 'occasional']);
             DB::table('offline_expense_receipts')->insert(['id' => $data['id'], 'user_id' => $request->user()->id, 'household_id' => $household->id, 'expense_id' => $expense->id, 'created_at' => now()]);
 
             return response()->json(['status' => 'synced']);

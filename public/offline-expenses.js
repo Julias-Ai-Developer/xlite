@@ -183,7 +183,7 @@
         householdSelect.onchange = fillItems;
         const now = new Date();
         if (!form.elements.date.value)
-            form.elements.date.value = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+            form.elements.date.value = `${String(now.getDate()).padStart(2, '0')}/${String(now.getMonth() + 1).padStart(2, '0')}/${now.getFullYear()}`;
         form.onsubmit = (event) => {
             event.preventDefault();
             const household = saved.households.find(
@@ -192,6 +192,41 @@
             const item = household?.items.find(
                 (i) => String(i.id) === itemSelect.value,
             );
+            const dateParts = /^(\d{2})\/(\d{2})\/(\d{4})$/.exec(
+                form.elements.date.value,
+            );
+            const day = Number(dateParts?.[1]);
+            const month = Number(dateParts?.[2]);
+            const year = Number(dateParts?.[3]);
+            const leap =
+                year % 4 === 0 && (year % 100 !== 0 || year % 400 === 0);
+            const days = [
+                31,
+                leap ? 29 : 28,
+                31,
+                30,
+                31,
+                30,
+                31,
+                31,
+                30,
+                31,
+                30,
+                31,
+            ];
+            if (
+                !dateParts ||
+                year < 1 ||
+                month < 1 ||
+                month > 12 ||
+                day < 1 ||
+                day > days[month - 1]
+            ) {
+                message.textContent =
+                    'Enter a valid date in dd/mm/yyyy format.';
+                return;
+            }
+            const isoDate = `${dateParts[3]}-${dateParts[2]}-${dateParts[1]}`;
             const amount = form.elements.amount.value.trim().replace(/,/g, '');
             const match = /^(0|[1-9][0-9]*)(?:\.([0-9]+))?$/.exec(amount);
             if (
@@ -218,7 +253,7 @@
                     item_name: item.name,
                     currency: household.currency,
                     amount,
-                    expense_date: form.elements.date.value,
+                    expense_date: isoDate,
                     notes: form.elements.notes.value,
                 };
                 localStorage.setItem(entryPrefix + id, JSON.stringify(entry));
@@ -238,7 +273,7 @@
         pending.append(heading);
         for (const entry of queued) {
             const row = document.createElement('p');
-            row.textContent = `${entry.household_name} · ${entry.item_name} · ${entry.currency} ${entry.amount} · ${entry.expense_date}${entry.error ? ` — ${entry.error}` : ''} `;
+            row.textContent = `${entry.household_name} · ${entry.item_name} · ${entry.currency} ${entry.amount} · ${entry.expense_date.split('-').reverse().join('/')}${entry.error ? ` — ${entry.error}` : ''} `;
             const remove = document.createElement('button');
             remove.type = 'button';
             remove.textContent = 'Remove';

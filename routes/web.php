@@ -1,8 +1,6 @@
 <?php
 
 use App\Http\Controllers\DashboardController;
-use App\Http\Controllers\MonthlyBillController;
-use App\Http\Controllers\ShoppingListController;
 use App\Http\Controllers\ExpenseController;
 use App\Http\Controllers\ExpenseItemController;
 use App\Http\Controllers\HouseholdController;
@@ -11,7 +9,9 @@ use App\Http\Controllers\HouseholdMemberPermissionController;
 use App\Http\Controllers\HouseholdOwnershipController;
 use App\Http\Controllers\HouseholdPeopleController;
 use App\Http\Controllers\HouseholdSettingsController;
+use App\Http\Controllers\MonthlyBillController;
 use App\Http\Controllers\OfflineExpenseController;
+use App\Http\Controllers\ShoppingListController;
 use App\Http\Controllers\SystemHouseholdController;
 use App\Http\Middleware\RequireHousehold;
 use App\Http\Middleware\RequireHouseholdModule;
@@ -21,10 +21,13 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
 
 Route::get('/', function (Request $request) {
-    if (! $request->user()) return to_route('login');
+    if (! $request->user()) {
+        return to_route('login');
+    }
     if (! $request->user()->households()->exists()) {
         return to_route($request->user()->is_system_admin ? 'admin.households.index' : 'household.settings');
     }
+
     return to_route(HouseholdLanding::route($request));
 })->name('home');
 
@@ -38,6 +41,7 @@ Route::middleware(['auth', 'verified'])->group(function () {
         Route::get('bills', [MonthlyBillController::class, 'index'])->middleware(RequireHouseholdModule::class.':bills')->name('bills.index');
         Route::post('bills', [MonthlyBillController::class, 'save'])->middleware(RequireHouseholdModule::class.':bills')->name('bills.store');
         Route::put('bills/{bill}', [MonthlyBillController::class, 'save'])->middleware(RequireHouseholdModule::class.':bills')->name('bills.update');
+        Route::patch('bills/{bill}/end', [MonthlyBillController::class, 'end'])->middleware(RequireHouseholdModule::class.':bills')->name('bills.end');
         Route::post('bills/{bill}/payments', [MonthlyBillController::class, 'pay'])->middleware(RequireHouseholdPermission::class.':bill_pay')->name('bills.pay');
         Route::get('shopping', [ShoppingListController::class, 'index'])->middleware(RequireHouseholdModule::class.':shopping')->name('shopping.index');
         Route::post('shopping', [ShoppingListController::class, 'save'])->middleware(RequireHouseholdPermission::class.':shopping_manage')->name('shopping.store');
@@ -62,6 +66,8 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::post('households/{household}/roles', [HouseholdPeopleController::class, 'saveRole'])->name('households.roles.store');
     Route::put('households/{household}/roles/{role}', [HouseholdPeopleController::class, 'saveRole'])->name('households.roles.update');
     Route::delete('households/{household}/roles/{role}', [HouseholdPeopleController::class, 'deleteRole'])->name('households.roles.destroy');
+    Route::delete('households/{household}/people/{member}', [HouseholdPeopleController::class, 'removeMember'])->name('households.people.remove');
+    Route::delete('households/{household}/membership', [HouseholdController::class, 'leave'])->name('households.leave');
     Route::put('households/{household}/people/{member}', [HouseholdPeopleController::class, 'updateMember'])->name('households.people.update');
     Route::post('households', [HouseholdController::class, 'store'])->name('households.store');
     Route::post('households/{household}/select', [HouseholdController::class, 'select'])->name('households.select');

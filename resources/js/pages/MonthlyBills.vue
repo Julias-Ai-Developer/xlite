@@ -3,6 +3,8 @@ import { Head, router, useForm, usePage } from '@inertiajs/vue3';
 import { computed, ref } from 'vue';
 import { Button } from '@/components/ui/button';
 import InputError from '@/components/InputError.vue';
+import DateInput from '@/components/DateInput.vue';
+import { formatDate, formatMonth } from '@/lib/date';
 import ItemNameSelect from '@/components/ItemNameSelect.vue';
 import {
     Dialog,
@@ -30,11 +32,13 @@ type Bill = {
     paid: string;
     status: string;
     due_date: string;
+    next_unpaid_month: string | null;
+    end_month: string | null;
     periods: { effective_month: string; amount: string }[];
     paid_months: Record<string, string>;
 };
 const props = defineProps<{
-    household: { name: string; currency: string };
+    household: { id: number; name: string; currency: string };
     month: string;
     bills: Bill[];
     overdue: {
@@ -69,7 +73,13 @@ function updateAmount(
 const editing = ref<Bill | null>(null);
 const showBill = ref(false);
 const paying = ref<Bill | null>(null);
+const ending = ref<Bill | null>(null);
+const endForm = useForm({ end_month: '' });
+function openEnd(b: Bill) { ending.value = b; endForm.clearErrors(); endForm.end_month = b.end_month?.slice(0,7) ?? props.month; }
+function saveEnd() { if (ending.value) endForm.patch(`/bills/${ending.value.id}/end`, { onSuccess: () => ending.value = null }); }
+
 const bill = useForm({
+    household_id: props.household.id,
     expense_item_id: '',
     expense_item_name: '',
     effective_month: props.month,
@@ -88,6 +98,7 @@ const payment = useForm({
 });
 function openBill(b?: Bill) {
     editing.value = b ?? null;
+    bill.household_id = props.household.id;
     bill.clearErrors();
     bill.expense_item_id = b ? String(b.expense_item_id) : '';
     bill.expense_item_name = '';
@@ -128,15 +139,6 @@ function dueFor(b: Bill, month: string): bigint {
         .sort((a, c) => c.effective_month.localeCompare(a.effective_month))[0];
     return BigInt(period?.amount ?? b.expected_amount);
 }
-function oldestUnpaid(b: Bill): string {
-    let month = b.start_month.slice(0, 7);
-    while (
-        month < props.month &&
-        BigInt(b.paid_months[`${month}-01`] ?? '0') >= dueFor(b, month)
-    )
-        month = nextMonth(month);
-    return month;
-}
 const preview = computed(() => {
     if (
         !paying.value ||
@@ -172,7 +174,8 @@ function openPayment(b: Bill) {
     payment.clearErrors();
     payment.expense_date = today;
     payment.notes = '';
-    payment.start_month = oldestUnpaid(b);
+    payment.start_month = b.next_unpaid_month ?? '';
+    if (!payment.start_month) return;
     const remainder =
         dueFor(b, payment.start_month) -
         BigInt(b.paid_months[`${payment.start_month}-01`] ?? '0');
@@ -256,7 +259,7 @@ function pay() {
                     )
                 "
             >
-                {{ entry.name }} · {{ entry.month }} ·
+                {{ entry.name }} · {{ formatMonth(entry.month) }} ·
                 {{ money(entry.remaining) }} remaining
             </button>
         </section>
@@ -275,7 +278,7 @@ function pay() {
                 <div>
                     <h2 class="font-semibold">{{ b.item.name }}</h2>
                     <p class="mt-1 text-sm text-muted-foreground">
-                        Due {{ b.due_date }} · Expected
+                        Due {{ formatDate(b.due_date) }} · Expected
                         {{ money(b.expected_amount) }} · Paid
                         {{ money(b.paid) }}
                     </p>
@@ -290,9 +293,9 @@ function pay() {
                         variant="outline"
                         @click="openBill(b)"
                         >Edit</Button
-                    ><Button
+                    ><Button v-if="page.props.isHouseholdOwner" variant="outline" @click="openEnd(b)">{{ b.end_month ? 'Change end' : 'End bill' }}</Button><Button
                         v-if="
-                            b.status !== 'Not started' &&
+                            b.status !== 'Not started' && b.next_unpaid_month !== null &&
                             page.props.householdPermissions.includes(
                                 'bill_pay',
                             ) &&
@@ -306,6 +309,7 @@ function pay() {
                 </div>
             </article>
         </div>
+        <Dialog :open="!!ending" @update:open="v => { if (!v) ending = null }"><DialogContent><DialogHeader><DialogTitle>End {{ ending?.item.name }}</DialogTitle><DialogDescription>The bill remains due through the selected month. Previous payments and unpaid balances are kept. Clear the month to reactivate it.</DialogDescription></DialogHeader><form class="space-y-4" @submit.prevent="saveEnd"><div><label for="bill-end-month">Final month</label><input id="bill-end-month" v-model="endForm.end_month" type="month" class="mt-1 w-full rounded-md border bg-background px-3 py-2" /><InputError :message="endForm.errors.end_month" /></div><Button :disabled="endForm.processing">Save</Button></form></DialogContent></Dialog>
         <Dialog v-model:open="showBill"
             ><DialogContent
                 ><DialogHeader
@@ -313,7 +317,7 @@ function pay() {
                         editing ? 'Edit monthly bill' : 'Add monthly bill'
                     }}</DialogTitle
                     ><DialogDescription
-                        >Choose an item, expected amount and due day. For
+                        >Choose a monthly item, expected amount and due day. For
                         shorter months, the last day is used.</DialogDescription
                     ></DialogHeader
                 >
@@ -340,6 +344,7 @@ function pay() {
                         />
                         <InputError
                             :message="
+                                bill.errors.household_id ||
                                 bill.errors.expense_item_id ||
                                 bill.errors.expense_item_name
                             "
@@ -419,10 +424,9 @@ function pay() {
                 <form class="space-y-4" @submit.prevent="pay">
                     <div>
                         <label for="bill-paid-date">Payment date</label
-                        ><input
+                        ><DateInput
                             id="bill-paid-date"
                             v-model="payment.expense_date"
-                            type="date"
                             required
                             class="mt-1 w-full rounded-md border bg-background px-3 py-2"
                         /><InputError :message="payment.errors.expense_date" />
@@ -445,15 +449,15 @@ function pay() {
                         /><InputError :message="payment.errors.amount" />
                     </div>
                     <div>
-                        <label for="payment-start">Apply from month</label
-                        ><input
+                        <label for="payment-start">Next unpaid month</label>
+                        <input
                             id="payment-start"
-                            v-model="payment.start_month"
+                            :value="payment.start_month"
                             type="month"
-                            required
-                            :min="paying?.start_month.slice(0, 7)"
-                            class="mt-1 w-full rounded-md border bg-background px-3 py-2"
-                        /><InputError :message="payment.errors.start_month" />
+                            readonly
+                            class="mt-1 w-full rounded-md border bg-muted px-3 py-2"
+                        />
+                        <InputError :message="payment.errors.start_month" />
                     </div>
                     <div class="rounded-lg bg-muted p-4">
                         <p class="font-medium">Payment allocation</p>
@@ -469,7 +473,7 @@ function pay() {
                             :key="row.month"
                             class="mt-2 flex justify-between gap-3 text-sm"
                         >
-                            <span>{{ row.month }}</span
+                            <span>{{ formatMonth(row.month) }}</span
                             ><span>{{ money(row.amount) }}</span>
                         </div>
                     </div>

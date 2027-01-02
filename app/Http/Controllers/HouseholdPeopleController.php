@@ -84,6 +84,18 @@ class HouseholdPeopleController extends Controller
         return to_route('people.index');
     }
 
+    public function removeMember(Request $request, Household $household, User $member): RedirectResponse
+    {
+        DB::transaction(function () use ($request, $household, $member) {
+            $household = Household::whereKey($household->id)->lockForUpdate()->firstOrFail();
+            $this->owner($request, $household);
+            abort_unless($household->users()->whereKey($member->id)->wherePivot('role', 'member')->exists(), 404);
+            $household->users()->detach($member->id);
+        });
+
+        return to_route('people.index');
+    }
+
     public function deleteRole(Request $request, Household $household, HouseholdRole $role): RedirectResponse
     {
         DB::transaction(function () use ($request, $household, $role) {

@@ -44,7 +44,7 @@ class DashboardController extends Controller
             ->selectRaw("$itemName as item_name, expenses.amount");
         $breakdown = DB::query()->fromSub($spendingRows, 'spending_rows')
             ->select('item_name as name')->selectRaw('SUM(amount) as total')
-            ->groupBy('item_name')->orderByDesc('total')->get()
+            ->groupBy('item_name')->orderByDesc('total')->orderBy('item_name')->limit(3)->get()
             ->map(fn ($row) => ['name' => $row->name, 'total' => (string) $row->total]);
 
         return Inertia::render('Dashboard', [
@@ -54,7 +54,7 @@ class DashboardController extends Controller
             'total' => (string) (clone $query)->sum('amount'),
             'expenseCount' => (clone $query)->count(),
             'breakdown' => $breakdown,
-            'recentExpenses' => (clone $query)->with(['category:id,name', 'payer:id,name'])->orderByDesc('expense_date')->orderByDesc('id')->limit(5)->get(),
+            'recentExpenses' => (clone $query)->with(['category:id,name', 'payer:id,name'])->orderByDesc('expense_date')->orderByDesc('id')->limit(3)->get(),
         ]);
     }
 }

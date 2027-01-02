@@ -78,3 +78,19 @@ test('dashboard groups repeated items and legacy fallbacks within the selected h
             ->where('breakdown.1.name', 'Unnamed expense')->where('breakdown.1.total', '300')
             ->where('breakdown.2.name', 'Legacy food')->where('breakdown.2.total', '200'));
 });
+
+test('dashboard shows three highest spending items and three latest expenses without limiting totals', function () {
+    $this->withoutVite();
+    $this->travelTo(Carbon::parse('2027-01-15 12:00:00'));
+    $user = User::factory()->create();
+    $household = Household::create(['name' => 'Home', 'currency' => 'UGX']);
+    $household->users()->attach($user, ['role' => 'owner']);
+    $expenses = [];
+    for ($i = 1; $i <= 8; $i++) {
+        $expenses[] = Expense::create(['household_id' => $household->id, 'created_by' => $user->id, 'currency' => 'UGX', 'expense_date' => '2027-01-02', 'description' => 'Item '.$i, 'amount' => (string) ($i * 100)]);
+    }
+    $this->actingAs($user)->withSession(['household_id' => $household->id])->get(route('dashboard'))
+        ->assertInertia(fn (Assert $page) => $page->where('total', '3600')->where('expenseCount', 8)
+            ->has('breakdown', 3)->where('breakdown.0.name', 'Item 8')->where('breakdown.2.name', 'Item 6')
+            ->has('recentExpenses', 3)->where('recentExpenses.0.id', $expenses[7]->id)->where('recentExpenses.2.id', $expenses[5]->id));
+});

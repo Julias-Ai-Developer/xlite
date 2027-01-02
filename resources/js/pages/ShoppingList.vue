@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import { Head, useForm, usePage } from '@inertiajs/vue3';
-import { ref } from 'vue';
+import { computed, ref } from 'vue';
+import DateInput from '@/components/DateInput.vue';
+import { formatDate } from '@/lib/date';
 import { Button } from '@/components/ui/button';
 import InputError from '@/components/InputError.vue';
 import ItemNameSelect from '@/components/ItemNameSelect.vue';
@@ -25,9 +27,14 @@ type Row = {
     item: { name: string };
     expected_amount: string;
     bought_at: string | null;
+    expense: {
+        amount: string;
+        expense_date: string;
+        deleted_at: string | null;
+    } | null;
 };
 const props = defineProps<{
-    household: { name: string; currency: string };
+    household: { id: number; name: string; currency: string };
     items: { id: number; name: string }[];
     shopping: Row[];
 }>();
@@ -62,7 +69,53 @@ const editing = ref<Row | null>(null),
     open = ref(false),
     buying = ref<Row | null>(null),
     deleting = ref<Row | null>(null);
+const selectedItemId = ref<number | null>(null);
+const groups = computed(() => {
+    const result = new Map<
+        number,
+        { id: number; name: string; entries: Row[] }
+    >();
+    for (const row of props.shopping) {
+        if (!result.has(row.expense_item_id))
+            result.set(row.expense_item_id, {
+                id: row.expense_item_id,
+                name: row.item.name,
+                entries: [],
+            });
+        result.get(row.expense_item_id)!.entries.push(row);
+    }
+    return [...result.values()].sort(
+        (a, b) =>
+            Number(b.entries.some((e) => !e.bought_at)) -
+                Number(a.entries.some((e) => !e.bought_at)) ||
+            a.name.localeCompare(b.name),
+    );
+});
+const existingActive = computed(
+    () =>
+        groups.value.find(
+            (group) =>
+                String(group.id) === form.expense_item_id &&
+                group.entries.some((e) => !e.bought_at),
+        ) ?? null,
+);
+const selectedGroup = computed(
+    () =>
+        groups.value.find((group) => group.id === selectedItemId.value) ?? null,
+);
+function addAgain(id: number) {
+    selectedItemId.value = null;
+    edit();
+    form.expense_item_id = String(id);
+}
+function fromDetails(action: 'edit' | 'buy' | 'remove', row: Row) {
+    selectedItemId.value = null;
+    if (action === 'edit') edit(row);
+    else if (action === 'buy') buy(row);
+    else deleting.value = row;
+}
 const form = useForm({
+    household_id: props.household.id,
     expense_item_id: '',
     expense_item_name: '',
     expected_amount: '',
@@ -73,6 +126,7 @@ const purchase = useForm({ amount: '', expense_date: today, notes: '' });
 const remove = useForm({});
 function edit(row?: Row) {
     editing.value = row ?? null;
+    form.household_id = props.household.id;
     form.clearErrors();
     form.expense_item_id = row ? String(row.expense_item_id) : '';
     form.expense_item_name = '';
@@ -141,53 +195,136 @@ function savePurchase() {
         </div>
         <div v-else class="space-y-3">
             <article
-                v-for="row in shopping"
-                :key="row.id"
+                v-for="group in groups"
+                :key="group.id"
                 class="flex flex-wrap items-center justify-between gap-4 rounded-xl border bg-card p-5"
             >
                 <div>
-                    <h2 class="font-semibold">{{ row.item.name }}</h2>
+                    <h2 class="font-semibold">{{ group.name }}</h2>
                     <p class="mt-1 text-sm text-muted-foreground">
-                        Expected {{ money(row.expected_amount) }} ·
-                        {{ row.bought_at ? 'Bought' : 'To buy' }}
+                        {{
+                            group.entries.some((e) => !e.bought_at)
+                                ? 'To buy'
+                                : 'No active purchase'
+                        }}
+                        ·
+                        {{ group.entries.filter((e) => e.bought_at).length }}
+                        bought
                     </p>
                 </div>
                 <div class="flex flex-wrap gap-2">
-                    <Button
+                    <Button variant="outline" @click="selectedItemId = group.id"
+                        >View</Button
+                    ><Button
                         v-if="
-                            !row.bought_at &&
+                            !group.entries.some((e) => !e.bought_at) &&
                             page.props.householdPermissions.includes(
                                 'shopping_manage',
                             )
                         "
-                        variant="outline"
-                        @click="edit(row)"
-                        >Edit</Button
-                    ><Button
-                        v-if="
-                            !row.bought_at &&
-                            page.props.householdPermissions.includes(
-                                'shopping_buy',
-                            ) &&
-                            page.props.householdPermissions.includes(
-                                'expense_create',
-                            )
-                        "
-                        @click="buy(row)"
-                        >Mark as bought</Button
-                    ><Button
-                        v-if="
-                            page.props.householdPermissions.includes(
-                                'shopping_manage',
-                            )
-                        "
-                        variant="outline"
-                        @click="deleting = row"
-                        >Remove</Button
+                        @click="addAgain(group.id)"
+                        >Add again</Button
                     >
                 </div>
             </article>
         </div>
+        <Dialog
+            :open="!!selectedGroup"
+            @update:open="
+                (v) => {
+                    if (!v) selectedItemId = null;
+                }
+            "
+        >
+            <DialogContent class="max-h-[90dvh] overflow-y-auto sm:max-w-2xl"
+                ><DialogHeader
+                    ><DialogTitle>{{ selectedGroup?.name }} details</DialogTitle
+                    ><DialogDescription
+                        >Planned purchases and purchase
+                        history.</DialogDescription
+                    ></DialogHeader
+                >
+                <template v-if="selectedGroup"
+                    ><p
+                        v-if="
+                            selectedGroup.entries.filter((e) => !e.bought_at)
+                                .length > 1
+                        "
+                        class="rounded-md bg-amber-50 p-3 text-sm text-amber-900"
+                    >
+                        This item has older duplicate planned entries. Review
+                        them below before adding another.
+                    </p>
+                    <article
+                        v-for="row in selectedGroup.entries"
+                        :key="row.id"
+                        class="space-y-2 rounded-lg border p-4 text-sm"
+                    >
+                        <div class="flex justify-between gap-3">
+                            <span class="font-medium">{{
+                                row.bought_at ? 'Bought' : 'To buy'
+                            }}</span
+                            ><span
+                                >Expected {{ money(row.expected_amount) }}</span
+                            >
+                        </div>
+                        <p
+                            v-if="row.bought_at && row.expense"
+                            class="text-muted-foreground"
+                        >
+                            Paid {{ money(row.expense.amount) }} ·
+                            {{ formatDate(row.expense.expense_date)
+                            }}<span v-if="row.expense.deleted_at">
+                                · Expense in Trash</span
+                            >
+                        </p>
+                        <p
+                            v-else-if="row.bought_at"
+                            class="text-muted-foreground"
+                        >
+                            Purchase expense no longer available.
+                        </p>
+                        <div class="flex flex-wrap gap-2">
+                            <Button
+                                v-if="
+                                    !row.bought_at &&
+                                    page.props.householdPermissions.includes(
+                                        'shopping_manage',
+                                    )
+                                "
+                                variant="outline"
+                                size="sm"
+                                @click="fromDetails('edit', row)"
+                                >Edit</Button
+                            ><Button
+                                v-if="
+                                    !row.bought_at &&
+                                    page.props.householdPermissions.includes(
+                                        'shopping_buy',
+                                    ) &&
+                                    page.props.householdPermissions.includes(
+                                        'expense_create',
+                                    )
+                                "
+                                size="sm"
+                                @click="fromDetails('buy', row)"
+                                >Mark as bought</Button
+                            ><Button
+                                v-if="
+                                    page.props.householdPermissions.includes(
+                                        'shopping_manage',
+                                    )
+                                "
+                                variant="outline"
+                                size="sm"
+                                @click="fromDetails('remove', row)"
+                                >Remove</Button
+                            >
+                        </div>
+                    </article>
+                </template>
+            </DialogContent>
+        </Dialog>
         <Dialog v-model:open="open"
             ><DialogContent
                 ><DialogHeader
@@ -195,7 +332,7 @@ function savePurchase() {
                         editing ? 'Edit shopping item' : 'Add shopping item'
                     }}</DialogTitle
                     ><DialogDescription
-                        >Select an expense item and its expected
+                        >Select a non-monthly expense item and its expected
                         cost.</DialogDescription
                     ></DialogHeader
                 >
@@ -215,10 +352,27 @@ function savePurchase() {
                         />
                         <InputError
                             :message="
+                                form.errors.household_id ||
                                 form.errors.expense_item_id ||
                                 form.errors.expense_item_name
                             "
                         />
+                        <p
+                            v-if="!editing && existingActive"
+                            class="mt-2 text-sm text-amber-700"
+                        >
+                            This item is already on the list.
+                            <button
+                                type="button"
+                                class="font-medium underline"
+                                @click="
+                                    open = false;
+                                    selectedItemId = existingActive.id;
+                                "
+                            >
+                                View existing entry
+                            </button>
+                        </p>
                     </div>
                     <div>
                         <label for="shopping-expected">Expected amount</label
@@ -237,7 +391,12 @@ function savePurchase() {
                             class="mt-1 w-full rounded-md border bg-background px-3 py-2"
                         /><InputError :message="form.errors.expected_amount" />
                     </div>
-                    <Button :disabled="form.processing">Save item</Button>
+                    <Button
+                        :disabled="
+                            form.processing || (!editing && !!existingActive)
+                        "
+                        >Save item</Button
+                    >
                 </form></DialogContent
             ></Dialog
         >
@@ -277,10 +436,9 @@ function savePurchase() {
                     </div>
                     <div>
                         <label for="purchase-date">Date</label
-                        ><input
+                        ><DateInput
                             id="purchase-date"
                             v-model="purchase.expense_date"
-                            type="date"
                             required
                             class="mt-1 w-full rounded-md border bg-background px-3 py-2"
                         /><InputError :message="purchase.errors.expense_date" />

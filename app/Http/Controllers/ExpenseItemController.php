@@ -37,6 +37,7 @@ class ExpenseItemController extends Controller
         validator(['name' => mb_strtolower($name)], ['name' => [Rule::unique('expense_items', 'name_key')->where('household_id', $household->id)]], ['name.unique' => 'An item with this name already exists.'])->validate();
         $item = DB::transaction(function () use ($request, $household, $name, $data) {
             $household = Household::whereKey($household->id)->lockForUpdate()->firstOrFail();
+            CurrentHousehold::verifyTarget($request, $household);
             abort_unless(HouseholdPermissions::can($household, $request->user(), 'item_create') && HouseholdPermissions::allowedItems($household, $request->user()) === null, 403);
 
             if (($data['default_type'] ?? 'occasional') === 'monthly') {
@@ -72,6 +73,9 @@ class ExpenseItemController extends Controller
                 throw ValidationException::withMessages(['default_type' => 'This item has a monthly bill and cannot be changed to another type.']);
             }
             if ($type === 'monthly' && $item->default_type !== 'monthly') {
+                if (ShoppingListItem::where('expense_item_id', $item->id)->exists()) {
+                    throw ValidationException::withMessages(['default_type' => 'This item has shopping records and cannot be changed to monthly.']);
+                }
                 abort_unless($household->users()->whereKey($request->user()->id)->wherePivot('role', 'owner')->exists(), 403);
             }
             $item->update(['name' => $name, 'name_key' => mb_strtolower($name), 'default_type' => $type]);

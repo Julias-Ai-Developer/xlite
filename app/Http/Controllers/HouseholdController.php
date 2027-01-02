@@ -37,6 +37,24 @@ class HouseholdController extends Controller
         return to_route($request->input('return_to') === 'multiple' ? 'multiple-households.edit' : 'household.settings');
     }
 
+    public function leave(Request $request, Household $household): RedirectResponse
+    {
+        DB::transaction(function () use ($request, $household) {
+            $household = Household::whereKey($household->id)->lockForUpdate()->firstOrFail();
+            $membership = $household->users()->whereKey($request->user()->id)->first();
+            abort_unless($membership, 404);
+            if ($membership->pivot->role === 'owner') {
+                throw ValidationException::withMessages(['household' => 'Transfer ownership to an existing member before leaving.']);
+            }
+            $household->users()->detach($request->user()->id);
+        });
+        if ((int) $request->session()->get('household_id') === $household->id) {
+            $request->session()->forget('household_id');
+        }
+
+        return to_route('multiple-households.edit');
+    }
+
     public function select(Request $request, Household $household): RedirectResponse
     {
         abort_unless($request->user()->households()->whereKey($household->id)->exists(), 403);

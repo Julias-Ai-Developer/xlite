@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import { Head, useForm } from '@inertiajs/vue3';
-import { watch } from 'vue';
+import { ref, watch } from 'vue';
+import { Button } from '@/components/ui/button';
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from '@/components/ui/dialog';
 import CreateAnotherHousehold from '@/components/CreateAnotherHousehold.vue';
 import Heading from '@/components/Heading.vue';
 import InputError from '@/components/InputError.vue';
@@ -8,8 +10,13 @@ import InputError from '@/components/InputError.vue';
 const props = defineProps<{
     enabled: boolean;
     createdHouseholdCount: number;
+    households: { id: number; name: string; pivot: { role: string } }[];
 }>();
 const form = useForm({ enabled: props.enabled });
+const leaving = ref<{id:number; name:string} | null>(null);
+const leaveForm = useForm<{household?: string}>({});
+function leave() { if (leaving.value) leaveForm.delete(`/households/${leaving.value.id}/membership`, { onSuccess: () => leaving.value = null }); }
+
 watch(
     () => props.enabled,
     (value) => {
@@ -85,6 +92,8 @@ defineOptions({
             </div>
             <InputError :message="form.errors.enabled" />
         </div>
+        <section class="space-y-3"><h2 class="text-lg font-semibold">Your households</h2><p class="text-sm text-muted-foreground">Your recorded expenses stay with the household when you leave.</p><div v-for="household in households" :key="household.id" class="flex items-center justify-between gap-3 rounded-lg border p-4"><div><p class="font-medium">{{ household.name }}</p><p class="text-sm text-muted-foreground">{{ household.pivot.role === 'owner' ? 'Owner — transfer ownership before leaving' : 'Member' }}</p></div><Button v-if="household.pivot.role !== 'owner'" variant="outline" @click="leaving = household">Leave</Button></div></section>
+        <Dialog :open="!!leaving" @update:open="v => { if (!v) leaving = null }"><DialogContent><DialogHeader><DialogTitle>Leave {{ leaving?.name }}?</DialogTitle><DialogDescription>You will lose access to this household. Your recorded expenses remain.</DialogDescription></DialogHeader><InputError :message="leaveForm.errors.household" /><div class="flex justify-end gap-2"><Button variant="outline" @click="leaving = null">Cancel</Button><Button variant="destructive" :disabled="leaveForm.processing" @click="leave">Leave household</Button></div></DialogContent></Dialog>
         <CreateAnotherHousehold
             :created-household-count="createdHouseholdCount"
             :enabled="form.enabled"
