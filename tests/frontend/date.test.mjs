@@ -6,7 +6,7 @@ import {
     formatMonth,
 } from '../../resources/js/lib/date.ts';
 
-test('dates display and parse as dd/mm/yyyy without timezone shifts', () => {
+void test('dates display and parse as dd/mm/yyyy without timezone shifts', () => {
     assert.equal(formatDate('2027-01-02'), '02/01/2027');
     assert.equal(formatDate(null), '—');
     assert.equal(parseDisplayDate('29/02/2024'), '2024-02-29');
