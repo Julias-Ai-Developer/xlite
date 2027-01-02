@@ -159,6 +159,7 @@ const preview = computed(() => {
     let month = payment.start_month;
     const rows: { month: string; amount: string }[] = [];
     for (let i = 0; i < 120 && left > 0n; i++, month = nextMonth(month)) {
+        if (paying.value.end_month && month > paying.value.end_month.slice(0, 7)) break;
         const remaining =
             dueFor(paying.value, month) -
             BigInt(paying.value.paid_months[`${month}-01`] ?? '0');
