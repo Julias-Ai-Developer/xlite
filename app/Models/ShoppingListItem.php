@@ -14,11 +14,13 @@ class ShoppingListItem extends Model
         return ['expected_amount' => 'decimal:0'];
     }
 
+    /** @return BelongsTo<Expense, $this> */
     public function expense(): BelongsTo
     {
         return $this->belongsTo(Expense::class)->withTrashed();
     }
 
+    /** @return BelongsTo<ExpenseItem, $this> */
     public function item(): BelongsTo
     {
         return $this->belongsTo(ExpenseItem::class, 'expense_item_id');

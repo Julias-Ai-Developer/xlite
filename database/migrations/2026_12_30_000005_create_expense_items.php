@@ -34,7 +34,7 @@ return new class extends Migration
                     }
                     $key = mb_strtolower($name);
                     $item = DB::table('expense_items')->where('household_id', $expense->household_id)->where('name_key', $key)->first();
-                    $id = $item?->id ?? DB::table('expense_items')->insertGetId(['household_id' => $expense->household_id, 'name' => $name, 'name_key' => $key, 'created_at' => now(), 'updated_at' => now()]);
+                    $id = $item->id ?? DB::table('expense_items')->insertGetId(['household_id' => $expense->household_id, 'name' => $name, 'name_key' => $key, 'created_at' => now(), 'updated_at' => now()]);
                     DB::table('expenses')->where('id', $expense->id)->update(['expense_item_id' => $id]);
                 }
             }, 'expenses.id', 'id');

@@ -14,15 +14,17 @@ use App\Support\MonthlyBilling;
 use App\Support\ResolveExpenseItem;
 use Brick\Math\BigInteger;
 use Carbon\Carbon;
+use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
+use Inertia\Response;
 
 class MonthlyBillController extends Controller
 {
-    public function index(Request $request)
+    public function index(Request $request): Response
     {
         $household = CurrentHousehold::get($request);
         $month = $request->validate(['month' => ['nullable', 'date_format:Y-m']])['month'] ?? now()->format('Y-m');
@@ -55,7 +57,7 @@ class MonthlyBillController extends Controller
         }), 'items' => ExpenseItem::where('household_id', $household->id)->where('default_type', 'monthly')->when($allowed !== null, fn ($q) => $q->whereIn('id', $allowed))->orderBy('name')->get(['id', 'name'])]);
     }
 
-    public function save(Request $request, ?MonthlyBill $bill = null)
+    public function save(Request $request, ?MonthlyBill $bill = null): RedirectResponse
     {
         $household = CurrentHousehold::get($request);
         abort_unless($household->users()->whereKey($request->user()->id)->wherePivot('role', 'owner')->exists(), 403);
@@ -96,7 +98,7 @@ class MonthlyBillController extends Controller
         return back();
     }
 
-    public function end(Request $request, MonthlyBill $bill)
+    public function end(Request $request, MonthlyBill $bill): RedirectResponse
     {
         $household = CurrentHousehold::get($request);
         abort_unless($bill->household_id === $household->id, 404);
@@ -118,7 +120,7 @@ class MonthlyBillController extends Controller
         return back();
     }
 
-    public function pay(Request $request, MonthlyBill $bill)
+    public function pay(Request $request, MonthlyBill $bill): RedirectResponse
     {
         $household = CurrentHousehold::get($request);
         abort_unless($bill->household_id === $household->id && HouseholdPermissions::canAccessItem($household, $request->user(), $bill->expense_item_id), 404);

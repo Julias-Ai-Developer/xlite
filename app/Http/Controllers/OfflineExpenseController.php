@@ -20,7 +20,8 @@ class OfflineExpenseController extends Controller
         $user = $request->user();
         $memberships = $user->households()->get();
         $roles = HouseholdRole::whereIn('id', $memberships->pluck('pivot.household_role_id')->filter())->get()->keyBy('id');
-        $access = function ($household) use ($roles) {
+        /** @return array{modules: list<string>, permissions: list<string>} */
+        $access = function ($household) use ($roles): array {
             if ($household->pivot->role === 'owner') {
                 return ['modules' => array_keys(HouseholdPermissions::MODULES), 'permissions' => HouseholdPermissions::defaults()];
             }
@@ -69,7 +70,7 @@ class OfflineExpenseController extends Controller
             abort_unless(HouseholdPermissions::canAccessItem($household, $request->user(), (int) $data['expense_item_id']), 403, 'You no longer have access to this expense item.');
             abort_unless($household->currency === $data['currency'], 409, 'The household currency changed. Review this entry before recording it again.');
             $item = ExpenseItem::where('household_id', $household->id)->whereKey($data['expense_item_id'])->lockForUpdate()->first();
-            abort_unless($item, 422, 'This expense item no longer exists.');
+            abort_unless($item !== null, 422, 'This expense item no longer exists.');
             abort_unless($item->default_type !== 'monthly', 422, 'Record monthly payments in Monthly bills.');
             $amount = MoneyAmount::toMinor($data['amount'], $household->currency);
             abort_unless($amount !== null, 422, 'The expense amount is invalid.');

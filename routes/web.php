@@ -43,6 +43,7 @@ Route::middleware(['auth', 'verified'])->group(function () {
         Route::put('bills/{bill}', [MonthlyBillController::class, 'save'])->middleware(RequireHouseholdModule::class.':bills')->name('bills.update');
         Route::patch('bills/{bill}/end', [MonthlyBillController::class, 'end'])->middleware(RequireHouseholdModule::class.':bills')->name('bills.end');
         Route::post('bills/{bill}/payments', [MonthlyBillController::class, 'pay'])->middleware(RequireHouseholdPermission::class.':bill_pay')->name('bills.pay');
+        Route::get('shopping/items/{item}/history', [ShoppingListController::class, 'history'])->middleware(RequireHouseholdModule::class.':shopping')->name('shopping.history');
         Route::get('shopping', [ShoppingListController::class, 'index'])->middleware(RequireHouseholdModule::class.':shopping')->name('shopping.index');
         Route::post('shopping', [ShoppingListController::class, 'save'])->middleware(RequireHouseholdPermission::class.':shopping_manage')->name('shopping.store');
         Route::put('shopping/{shopping}', [ShoppingListController::class, 'save'])->middleware(RequireHouseholdPermission::class.':shopping_manage')->name('shopping.update');
@@ -53,6 +54,7 @@ Route::middleware(['auth', 'verified'])->group(function () {
         Route::put('items/{item}', [ExpenseItemController::class, 'update'])->middleware(RequireHouseholdPermission::class.':item_edit')->name('items.update');
         Route::delete('items/{item}', [ExpenseItemController::class, 'destroy'])->middleware(RequireHouseholdPermission::class.':item_delete')->name('items.destroy');
         Route::get('trash', [ExpenseController::class, 'trash'])->middleware(RequireHouseholdModule::class.':trash')->name('trash.index');
+        Route::get('expenses/history', [ExpenseController::class, 'history'])->middleware(RequireHouseholdModule::class.':expenses')->name('expenses.history');
         Route::get('expenses', [ExpenseController::class, 'index'])->middleware(RequireHouseholdModule::class.':expenses')->name('expenses.index');
         Route::post('expenses', [ExpenseController::class, 'store'])->middleware(RequireHouseholdPermission::class.':expense_create')->name('expenses.store');
         Route::put('expenses/{expense}', [ExpenseController::class, 'update'])->middleware(RequireHouseholdPermission::class.':expense_edit')->name('expenses.update');

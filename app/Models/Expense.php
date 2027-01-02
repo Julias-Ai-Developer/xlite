@@ -26,6 +26,7 @@ class Expense extends Model
         return ['amount' => 'decimal:0'];
     }
 
+    /** @return HasMany<BillPaymentAllocation, $this> */
     public function billAllocations(): HasMany
     {
         return $this->hasMany(BillPaymentAllocation::class);

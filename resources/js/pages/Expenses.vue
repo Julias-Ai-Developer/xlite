@@ -452,12 +452,73 @@ function moveToTrash() {
         });
 }
 const selectedGroupKey = ref<string | null>(null);
-const selectedGroup = computed(
-    () =>
-        props.expenses.data.find(
-            (group) => group.key === selectedGroupKey.value,
-        ) ?? null,
-);
+const detailEntries = ref<Expense[] | null>(null);
+const detailPage = ref(1);
+const detailLastPage = ref(1);
+const detailLoading = ref(false);
+const detailError = ref('');
+let detailRequest = 0;
+const selectedGroup = computed(() => {
+    const group = props.expenses.data.find(
+        (entry) => entry.key === selectedGroupKey.value,
+    );
+    return group
+        ? { ...group, entries: detailEntries.value ?? group.entries }
+        : null;
+});
+async function loadDetails(number = 1) {
+    const key = selectedGroupKey.value;
+    if (!key || !props.household) return;
+    const sequence = ++detailRequest;
+    detailError.value = '';
+    if (offline.value) {
+        detailEntries.value = null;
+        detailPage.value = 1;
+        detailLastPage.value = 1;
+        return;
+    }
+    detailLoading.value = true;
+    const params = new URLSearchParams({
+        key,
+        household_id: String(props.household.id),
+        page: String(number),
+    });
+    for (const [name, value] of Object.entries(props.filters))
+        if (value) params.set(name, value);
+    try {
+        const response = await fetch(`/expenses/history?${params}`, {
+            headers: { Accept: 'application/json' },
+            credentials: 'same-origin',
+            cache: 'no-store',
+        });
+        if (
+            !response.ok ||
+            !response.headers.get('content-type')?.includes('application/json')
+        )
+            throw new Error();
+        const result = await response.json();
+        if (sequence !== detailRequest || key !== selectedGroupKey.value)
+            return;
+        detailEntries.value = result.entries;
+        detailPage.value = result.current_page;
+        detailLastPage.value = result.last_page;
+    } catch {
+        if (sequence === detailRequest)
+            detailError.value =
+                'Could not load this history. Check your connection and try again.';
+    } finally {
+        if (sequence === detailRequest) detailLoading.value = false;
+    }
+}
+watch(selectedGroupKey, (key) => {
+    detailRequest++;
+    detailLoading.value = false;
+    detailEntries.value = null;
+    detailPage.value = 1;
+    detailLastPage.value = 1;
+    detailError.value = '';
+    if (key) void loadDetails();
+});
 function editFromDetails(item: Expense) {
     selectedGroupKey.value = null;
     edit(item);
@@ -971,6 +1032,63 @@ function money(amount: string) {
                             money(selectedGroup.amount)
                         }}</span>
                     </div>
+                    <p
+                        v-if="
+                            offline && (selectedGroup.payment_count ?? 0) > 20
+                        "
+                        class="text-sm text-muted-foreground"
+                    >
+                        Offline: showing the 20 most recent payments saved on
+                        this device. Connect to see the full history.
+                    </p>
+                    <p
+                        v-if="detailLoading"
+                        class="text-sm text-muted-foreground"
+                        role="status"
+                    >
+                        Loading history…
+                    </p>
+                    <div
+                        v-if="detailError"
+                        class="flex flex-wrap items-center gap-2 text-sm text-destructive"
+                        role="alert"
+                    >
+                        {{ detailError }}
+                        <Button
+                            type="button"
+                            variant="outline"
+                            size="sm"
+                            @click="loadDetails(detailPage)"
+                            >Retry</Button
+                        >
+                    </div>
+                    <nav
+                        v-if="!offline && detailLastPage > 1"
+                        aria-label="Payment history pages"
+                        class="flex items-center justify-between gap-3"
+                    >
+                        <Button
+                            type="button"
+                            variant="outline"
+                            size="sm"
+                            :disabled="detailPage <= 1 || detailLoading"
+                            @click="loadDetails(detailPage - 1)"
+                            >Previous</Button
+                        >
+                        <span class="text-sm"
+                            >Page {{ detailPage }} of {{ detailLastPage }}</span
+                        >
+                        <Button
+                            type="button"
+                            variant="outline"
+                            size="sm"
+                            :disabled="
+                                detailPage >= detailLastPage || detailLoading
+                            "
+                            @click="loadDetails(detailPage + 1)"
+                            >Next</Button
+                        >
+                    </nav>
                     <div class="space-y-3 sm:hidden">
                         <article
                             v-for="item in selectedGroup.entries"

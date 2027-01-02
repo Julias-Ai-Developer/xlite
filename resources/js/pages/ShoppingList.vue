@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { Head, Link, useForm, usePage } from '@inertiajs/vue3';
-import { computed, ref } from 'vue';
+import { computed, ref, watch } from 'vue';
 import DateInput from '@/components/DateInput.vue';
 import { formatDate } from '@/lib/date';
 import { Button } from '@/components/ui/button';
@@ -37,6 +37,11 @@ const props = defineProps<{
     household: { id: number; name: string; currency: string };
     items: { id: number; name: string }[];
     shopping: Row[];
+    shoppingSummaries: {
+        id: number;
+        active_count: number;
+        bought_count: number;
+    }[];
     shoppingPages: {
         current_page: number;
         last_page: number;
@@ -78,7 +83,13 @@ const selectedItemId = ref<number | null>(null);
 const groups = computed(() => {
     const result = new Map<
         number,
-        { id: number; name: string; entries: Row[] }
+        {
+            id: number;
+            name: string;
+            entries: Row[];
+            active_count: number;
+            bought_count: number;
+        }
     >();
     for (const row of props.shopping) {
         if (!result.has(row.expense_item_id))
@@ -86,13 +97,20 @@ const groups = computed(() => {
                 id: row.expense_item_id,
                 name: row.item.name,
                 entries: [],
+                active_count:
+                    props.shoppingSummaries.find(
+                        (summary) => summary.id === row.expense_item_id,
+                    )?.active_count ?? 0,
+                bought_count:
+                    props.shoppingSummaries.find(
+                        (summary) => summary.id === row.expense_item_id,
+                    )?.bought_count ?? 0,
             });
         result.get(row.expense_item_id)!.entries.push(row);
     }
     return [...result.values()].sort(
         (a, b) =>
-            Number(b.entries.some((e) => !e.bought_at)) -
-                Number(a.entries.some((e) => !e.bought_at)) ||
+            Number(b.active_count > 0) - Number(a.active_count > 0) ||
             a.name.localeCompare(b.name),
     );
 });
@@ -101,13 +119,69 @@ const existingActive = computed(
         groups.value.find(
             (group) =>
                 String(group.id) === form.expense_item_id &&
-                group.entries.some((e) => !e.bought_at),
+                group.active_count > 0,
         ) ?? null,
 );
-const selectedGroup = computed(
-    () =>
-        groups.value.find((group) => group.id === selectedItemId.value) ?? null,
-);
+const detailEntries = ref<Row[] | null>(null);
+const detailPage = ref(1);
+const detailLastPage = ref(1);
+const detailLoading = ref(false);
+const detailError = ref('');
+let detailRequest = 0;
+const selectedGroup = computed(() => {
+    const group = groups.value.find(
+        (entry) => entry.id === selectedItemId.value,
+    );
+    return group
+        ? { ...group, entries: detailEntries.value ?? group.entries }
+        : null;
+});
+async function loadDetails(number = 1) {
+    const id = selectedItemId.value;
+    if (!id) return;
+    const sequence = ++detailRequest;
+    detailLoading.value = true;
+    detailError.value = '';
+    try {
+        const params = new URLSearchParams({
+            page: String(number),
+            household_id: String(props.household.id),
+        });
+        const response = await fetch(
+            `/shopping/items/${id}/history?${params}`,
+            {
+                headers: { Accept: 'application/json' },
+                credentials: 'same-origin',
+                cache: 'no-store',
+            },
+        );
+        if (
+            !response.ok ||
+            !response.headers.get('content-type')?.includes('application/json')
+        )
+            throw new Error();
+        const result = await response.json();
+        if (sequence !== detailRequest || id !== selectedItemId.value) return;
+        detailEntries.value = result.entries;
+        detailPage.value = result.current_page;
+        detailLastPage.value = result.last_page;
+    } catch {
+        if (sequence === detailRequest)
+            detailError.value =
+                'Could not load this history. Check your connection and try again.';
+    } finally {
+        if (sequence === detailRequest) detailLoading.value = false;
+    }
+}
+watch(selectedItemId, (id) => {
+    detailRequest++;
+    detailLoading.value = false;
+    detailEntries.value = null;
+    detailPage.value = 1;
+    detailLastPage.value = 1;
+    detailError.value = '';
+    if (id) void loadDetails();
+});
 function addAgain(id: number) {
     selectedItemId.value = null;
     edit();
@@ -208,12 +282,12 @@ function savePurchase() {
                     <h2 class="font-semibold">{{ group.name }}</h2>
                     <p class="mt-1 text-sm text-muted-foreground">
                         {{
-                            group.entries.some((e) => !e.bought_at)
+                            group.active_count > 0
                                 ? 'To buy'
                                 : 'No active purchase'
                         }}
                         ·
-                        {{ group.entries.filter((e) => e.bought_at).length }}
+                        {{ group.bought_count }}
                         bought
                     </p>
                 </div>
@@ -222,7 +296,7 @@ function savePurchase() {
                         >View</Button
                     ><Button
                         v-if="
-                            !group.entries.some((e) => !e.bought_at) &&
+                            group.active_count === 0 &&
                             page.props.householdPermissions.includes(
                                 'shopping_manage',
                             )
@@ -272,15 +346,60 @@ function savePurchase() {
                 >
                 <template v-if="selectedGroup"
                     ><p
-                        v-if="
-                            selectedGroup.entries.filter((e) => !e.bought_at)
-                                .length > 1
-                        "
+                        v-if="selectedGroup.active_count > 1"
                         class="rounded-md bg-amber-50 p-3 text-sm text-amber-900"
                     >
                         This item has older duplicate planned entries. Review
                         them below before adding another.
                     </p>
+                    <p
+                        v-if="detailLoading"
+                        role="status"
+                        class="text-sm text-muted-foreground"
+                    >
+                        Loading history…
+                    </p>
+                    <div
+                        v-if="detailError"
+                        role="alert"
+                        class="flex items-center gap-2 text-sm text-destructive"
+                    >
+                        {{ detailError }}
+                        <Button
+                            type="button"
+                            variant="outline"
+                            size="sm"
+                            @click="loadDetails(detailPage)"
+                            >Retry</Button
+                        >
+                    </div>
+                    <nav
+                        v-if="detailLastPage > 1"
+                        aria-label="Shopping history pages"
+                        class="flex items-center justify-between gap-3"
+                    >
+                        <Button
+                            type="button"
+                            variant="outline"
+                            size="sm"
+                            :disabled="detailPage <= 1 || detailLoading"
+                            @click="loadDetails(detailPage - 1)"
+                            >Previous</Button
+                        >
+                        <span class="text-sm"
+                            >Page {{ detailPage }} of {{ detailLastPage }}</span
+                        >
+                        <Button
+                            type="button"
+                            variant="outline"
+                            size="sm"
+                            :disabled="
+                                detailPage >= detailLastPage || detailLoading
+                            "
+                            @click="loadDetails(detailPage + 1)"
+                            >Next</Button
+                        >
+                    </nav>
                     <article
                         v-for="row in selectedGroup.entries"
                         :key="row.id"

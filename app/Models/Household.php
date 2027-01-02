@@ -6,6 +6,7 @@ use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 
+/** @property HouseholdMembership $pivot */
 #[Fillable(['name', 'currency', 'created_by'])]
 class Household extends Model
 {

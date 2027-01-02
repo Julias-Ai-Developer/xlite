@@ -19,11 +19,13 @@ class HouseholdPermissions
         'expense_restore' => 'trash', 'item_create' => 'items', 'item_edit' => 'items', 'item_delete' => 'items',
     ];
 
+    /** @return list<string> */
     public static function newMemberModules(): array
     {
         return ['dashboard', 'expenses', 'items'];
     }
 
+    /** @return list<string> */
     public static function decodeModules(?string $modules): array
     {
         if ($modules === null) {
@@ -34,6 +36,7 @@ class HouseholdPermissions
         return is_array($decoded) ? array_values(array_intersect(array_keys(self::MODULES), $decoded)) : [];
     }
 
+    /** @return list<string> */
     public static function modulesForMember(?Household $household, User $user): array
     {
         if (! $household) {
@@ -48,7 +51,7 @@ class HouseholdPermissions
             return array_keys(self::MODULES);
         }
         if ($membership->pivot->household_role_id) {
-            $role = HouseholdRole::where('household_id', $household->id)->find($membership->pivot->household_role_id);
+            $role = HouseholdRole::where('household_id', $household->id)->whereKey($membership->pivot->household_role_id)->first();
 
             return $role ? array_values(array_intersect(array_keys(self::MODULES), $role->modules)) : [];
         }
@@ -107,7 +110,7 @@ class HouseholdPermissions
             return self::defaults();
         }
         if ($membership->pivot->household_role_id) {
-            $role = HouseholdRole::where('household_id', $household->id)->find($membership->pivot->household_role_id);
+            $role = HouseholdRole::where('household_id', $household->id)->whereKey($membership->pivot->household_role_id)->first();
 
             return $role ? array_values(array_intersect(self::defaults(), $role->permissions)) : [];
         }
@@ -116,6 +119,7 @@ class HouseholdPermissions
     }
 
     /** Null means all items, an empty list means none. */
+    /** @return list<int>|null */
     public static function allowedItems(?Household $household, User $user): ?array
     {
         if (! $household) {
@@ -129,6 +133,7 @@ class HouseholdPermissions
         return self::decodeAllowedItems($membership->pivot->role, $membership->pivot->allowed_item_ids);
     }
 
+    /** @return list<int>|null */
     public static function decodeAllowedItems(string $role, ?string $allowedItemIds): ?array
     {
         if ($role === 'owner' || $allowedItemIds === null) {

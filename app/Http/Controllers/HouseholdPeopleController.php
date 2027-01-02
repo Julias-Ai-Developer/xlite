@@ -27,7 +27,7 @@ class HouseholdPeopleController extends Controller
     public function index(Request $request): Response
     {
         $household = CurrentHousehold::get($request);
-        abort_unless($household, 403);
+        abort_unless($household !== null, 403);
         $this->owner($request, $household);
 
         return Inertia::render('People', [

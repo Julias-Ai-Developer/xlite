@@ -27,6 +27,7 @@ class MonthlyBilling
         $bill->unsetRelation('periods');
     }
 
+    /** @return array<string, string> */
     public static function paid(MonthlyBill $bill): array
     {
         $groups = BillPaymentAllocation::where('monthly_bill_id', $bill->id)->whereHas('expense')->get()->groupBy('month');
@@ -34,6 +35,7 @@ class MonthlyBilling
         return $groups->map(fn ($rows) => (string) $rows->reduce(fn ($sum, $row) => $sum->plus($row->amount), BigInteger::zero()))->all();
     }
 
+    /** @param array<string, string>|null $paid */
     public static function nextUnpaid(MonthlyBill $bill, ?array $paid = null): ?string
     {
         $paid ??= self::paid($bill);
@@ -45,6 +47,7 @@ class MonthlyBilling
         return $bill->end_month !== null && $month->toDateString() > $bill->end_month ? null : $month->format('Y-m');
     }
 
+    /** @return list<array{month: string, amount: string}> */
     public static function allocate(MonthlyBill $bill, string $start, string $amount): array
     {
         if ($start.'-01' < $bill->start_month) {

@@ -19,10 +19,10 @@ class DatabaseSeeder extends Seeder
 
         User::firstOrCreate(
             ['email' => 'test@example.com'],
-            User::factory()->raw([
+            array_filter(User::factory()->raw([
                 'name' => 'Test User',
                 'email' => 'test@example.com',
-            ]),
+            ]), 'is_string', ARRAY_FILTER_USE_KEY),
         );
     }
 }

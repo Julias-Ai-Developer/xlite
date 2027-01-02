@@ -127,3 +127,41 @@ test('shopping pagination groups items before loading their entries', function (
     $this->get('/shopping')->assertInertia(fn (Assert $page) => $page->has('shopping', 20)->where('shoppingPages.last_page', 2));
     $this->get('/shopping?page=2')->assertInertia(fn (Assert $page) => $page->has('shopping', 5)->where('shoppingPages.current_page', 2));
 });
+
+test('item histories are bounded and paginate expenses and shopping without crossing household access', function () {
+    [$owner, $home] = auditHome();
+    $item = ExpenseItem::create(['household_id' => $home->id, 'name' => 'Milk', 'name_key' => 'milk']);
+    for ($i = 0; $i < 45; $i++) {
+        Expense::create(['household_id' => $home->id, 'expense_item_id' => $item->id, 'created_by' => $owner->id, 'payer_id' => $owner->id, 'amount' => '100', 'currency' => 'UGX', 'expense_date' => '2027-01-02', 'description' => 'Milk']);
+        ShoppingListItem::create(['household_id' => $home->id, 'expense_item_id' => $item->id, 'expected_amount' => '100', 'bought_at' => now()]);
+    }
+    $this->actingAs($owner)->withSession(['household_id' => $home->id]);
+    $this->get('/expenses?period=all')->assertInertia(fn (Assert $page) => $page->where('expenses.data.0.payment_count', 45)->where('expenses.data.0.amount', '4500')->has('expenses.data.0.entries', 20));
+    $this->getJson("/expenses/history?household_id={$home->id}&period=all&key=item:{$item->id}&page=3")->assertOk()->assertJsonCount(5, 'entries')->assertJsonPath('total', 45);
+    $this->get('/shopping')->assertInertia(fn (Assert $page) => $page->has('shopping', 20)->where('shoppingSummaries.0.bought_count', 45));
+    $this->getJson("/shopping/items/{$item->id}/history?household_id={$home->id}&page=3")->assertOk()->assertJsonCount(5, 'entries')->assertJsonPath('total', 45);
+    $member = User::factory()->create();
+    $home->users()->attach($member, ['role' => 'member', 'allowed_item_ids' => '[]']);
+    $this->actingAs($member)->withSession(['household_id' => $home->id]);
+    $this->getJson("/expenses/history?household_id={$home->id}&period=all&key=item:{$item->id}")->assertOk()->assertJsonCount(0, 'entries');
+    $this->getJson("/shopping/items/{$item->id}/history?household_id={$home->id}")->assertNotFound();
+});
+
+test('monthly allocations stay together when payment history is paginated', function () {
+    [$owner, $home] = auditHome();
+    $item = ExpenseItem::create(['household_id' => $home->id, 'name' => 'Rent', 'name_key' => 'rent', 'default_type' => 'monthly']);
+    $this->actingAs($owner)->withSession(['household_id' => $home->id]);
+    $this->post('/bills', ['household_id' => $home->id, 'expense_item_id' => $item->id, 'expected_amount' => '100', 'start_month' => '2027-01'])->assertSessionHasNoErrors();
+    $bill = MonthlyBill::firstOrFail();
+    for ($i = 0; $i < 20; $i++) {
+        Expense::create(['household_id' => $home->id, 'expense_item_id' => $item->id, 'created_by' => $owner->id, 'payer_id' => $owner->id, 'amount' => '1', 'currency' => 'UGX', 'expense_date' => '2027-01-02', 'description' => 'Rent', 'expense_type' => 'occasional']);
+    }
+    $payment = Expense::create(['household_id' => $home->id, 'expense_item_id' => $item->id, 'created_by' => $owner->id, 'payer_id' => $owner->id, 'amount' => '200', 'currency' => 'UGX', 'expense_date' => '2026-12-31', 'description' => 'Rent', 'expense_type' => 'monthly']);
+    foreach (['2027-01-01', '2027-02-01'] as $month) {
+        BillPaymentAllocation::create(['expense_id' => $payment->id, 'monthly_bill_id' => $bill->id, 'month' => $month, 'amount' => '100']);
+    }
+    $this->getJson("/expenses/history?household_id={$home->id}&period=all&key=item:{$item->id}&page=2")
+        ->assertOk()->assertJsonPath('total', 21)->assertJsonCount(2, 'entries')
+        ->assertJsonPath('entries.0.id', $payment->id)->assertJsonPath('entries.1.id', $payment->id)
+        ->assertJsonPath('entries.0.covered_month_count', 2)->assertJsonPath('entries.1.covered_month_count', 2);
+});

@@ -9,6 +9,7 @@ use Illuminate\Database\Eloquent\Relations\HasOne;
 #[Fillable(['household_id', 'name', 'name_key', 'default_type'])]
 class ExpenseItem extends Model
 {
+    /** @return HasOne<MonthlyBill, $this> */
     public function monthlyBill(): HasOne
     {
         return $this->hasOne(MonthlyBill::class);

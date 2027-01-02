@@ -42,7 +42,7 @@ class HouseholdController extends Controller
         DB::transaction(function () use ($request, $household) {
             $household = Household::whereKey($household->id)->lockForUpdate()->firstOrFail();
             $membership = $household->users()->whereKey($request->user()->id)->first();
-            abort_unless($membership, 404);
+            abort_unless($membership !== null, 404);
             if ($membership->pivot->role === 'owner') {
                 throw ValidationException::withMessages(['household' => 'Transfer ownership to an existing member before leaving.']);
             }

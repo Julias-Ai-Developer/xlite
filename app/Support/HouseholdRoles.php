@@ -8,7 +8,12 @@ use App\Models\User;
 
 class HouseholdRoles
 {
-    /** The caller must hold the household row lock. */
+    /**
+     * The caller must hold the household row lock.
+     *
+     * @param  list<string>  $modules
+     * @param  list<string>  $permissions
+     */
     public static function createForMember(Household $household, User $user, array $modules, array $permissions): HouseholdRole
     {
         $base = 'Member - '.mb_substr(trim($user->name) ?: 'Member', 0, 45).' ('.$user->id.')';

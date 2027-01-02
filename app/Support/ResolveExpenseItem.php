@@ -9,6 +9,7 @@ use Illuminate\Validation\ValidationException;
 
 class ResolveExpenseItem
 {
+    /** @param array<string, mixed> $data */
     public static function fromInput(Household $household, User $user, array $data): ExpenseItem
     {
         if (! empty($data['expense_item_id'])) {
